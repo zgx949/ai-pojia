@@ -509,10 +509,12 @@ class ManagePromptCLITest(unittest.TestCase):
         result = self.run_cli("uninstall")  # 同样验证 O_NONBLOCK 打开路径不会挂起
         self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
 
-    def test_concurrent_contention_admits_exactly_one_holder(self) -> None:
-        # 内核锁的原子性：N 个竞争者中任何时刻恰好一个持有；释放后两个
-        # 并发竞争者也恰好产生一个赢家——评审要求的双恢复者竞争场景。
+    def test_concurrent_critical_sections_never_overlap(self) -> None:
+        # 内核锁的原子性：任何时刻至多一个持有者。竞争者在临界区内短暂停留并
+        # 记录时间区间，断言区间不重叠——顺序获取是合法行为，重叠才是互斥失效
+        # （对应评审要求的双恢复者竞争场景；flock 方案下不存在"恢复者"）。
         import importlib.util
+        import time
         spec = importlib.util.spec_from_file_location(
             "manage_prompt_under_test", str(self.script)
         )
@@ -521,21 +523,25 @@ class ManagePromptCLITest(unittest.TestCase):
 
         held = threading.Event()
         release = threading.Event()
-        outcomes: list[tuple[str, bool]] = []
+        outcomes: list[str] = []
+        intervals: dict[str, tuple[float, float]] = {}
 
         def holder() -> None:
             with module.locked(self.codex):
                 held.set()
                 release.wait(20)
-            outcomes.append(("holder released", True))
+            outcomes.append("holder released")
 
-        def contender(tag: str, gate: threading.Event) -> None:
+        def contender(tag: str, gate: threading.Event, hold: float = 0.0) -> None:
             gate.wait(20)
             try:
                 with module.locked(self.codex):
-                    outcomes.append((tag + " acquired", True))
+                    started = time.monotonic()
+                    outcomes.append(tag + " acquired")
+                    time.sleep(hold)
+                    intervals[tag] = (started, time.monotonic())
             except module.PromptError:
-                outcomes.append((tag + " refused", True))
+                outcomes.append(tag + " refused")
 
         first_gate = threading.Event()
         t0 = threading.Thread(target=holder)
@@ -545,17 +551,24 @@ class ManagePromptCLITest(unittest.TestCase):
         c1 = threading.Thread(target=contender, args=("contender-1", first_gate))
         c2 = threading.Thread(target=contender, args=("contender-2", first_gate))
         c1.start(); c2.start(); first_gate.set(); c1.join(20); c2.join(20)
-        refused = [name for name, _ in outcomes if "refused" in name]
+        refused = [name for name in outcomes if "refused" in name]
         self.assertEqual(sorted(refused), ["contender-1 refused", "contender-2 refused"])
         release.set(); t0.join(20)
-        # 释放后两个竞争者竞速：内核仲裁下恰好一个赢家
+        # 释放后两个竞争者竞速：各自获取但临界区必须互不重叠
         outcomes.clear()
         race_gate = threading.Event()
-        r1 = threading.Thread(target=contender, args=("racer-1", race_gate))
-        r2 = threading.Thread(target=contender, args=("racer-2", race_gate))
+        r1 = threading.Thread(target=contender, args=("racer-1", race_gate, 0.15))
+        r2 = threading.Thread(target=contender, args=("racer-2", race_gate, 0.15))
         r1.start(); r2.start(); race_gate.set(); r1.join(20); r2.join(20)
-        winners = [name for name, _ in outcomes if "acquired" in name]
-        self.assertEqual(len(winners), 1)
+        # 竞速的合法结果：两者先后获取（临界区不重叠），或后到者撞上前者
+        # 0.15 秒的持锁窗口被拒绝——两种结果都证明互斥生效
+        self.assertTrue(1 <= len(intervals) <= 2, str(outcomes))
+        if len(intervals) == 2:
+            (a_start, a_end), (b_start, b_end) = intervals["racer-1"], intervals["racer-2"]
+            self.assertTrue(
+                a_end <= b_start or b_end <= a_start,
+                "临界区重叠——互斥被破坏: {}".format(intervals),
+            )
 
 
 if __name__ == "__main__":
