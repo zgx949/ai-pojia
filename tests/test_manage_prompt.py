@@ -385,5 +385,42 @@ class ManagePromptCLITest(unittest.TestCase):
         self.assertEqual(snapshot(self.root), before)
 
 
+    def test_uninstall_succeeds_when_managed_profile_was_deleted(self) -> None:
+        """Deleting the managed profile must not deadlock uninstall."""
+        self.write_config(PROVIDER_CONFIG)
+        self.install()
+        self.target.unlink()
+        result = self.assert_success(self.run_cli("uninstall"))
+        self.assertEqual(result["status"], "removed")
+        self.assertFalse(self.target.exists())
+        self.assertFalse(self.state.exists())
+        self.assertEqual(self.config.read_text(encoding="utf-8"), PROVIDER_CONFIG)
+
+    def test_uninstall_succeeds_when_config_was_deleted(self) -> None:
+        """A deleted config stays deleted; uninstall only removes profile leftovers and state."""
+        self.install()
+        self.config.unlink()
+        result = self.assert_success(self.run_cli("uninstall"))
+        self.assertEqual(result["status"], "removed")
+        self.assertFalse(self.target.exists())
+        self.assertFalse(self.state.exists())
+        self.assertFalse(self.config.exists())
+
+    def test_uninstall_still_refuses_when_managed_prompt_was_edited(self) -> None:
+        """Edited content still blocks removal, because deleting it would lose the edits."""
+        self.install()
+        self.target.write_text("My local instruction edits.\n", encoding="utf-8")
+        self.assert_mutations_refuse_without_writes()
+
+    def test_install_refuses_when_managed_profile_was_deleted(self) -> None:
+        """Install keeps its overwrite protection; uninstall is the recovery path."""
+        self.install()
+        self.target.unlink()
+        before = snapshot(self.root)
+        result = self.run_cli("install")
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(snapshot(self.root), before)
+
+
 if __name__ == "__main__":
     unittest.main()
