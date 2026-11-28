@@ -262,5 +262,18 @@ class ManageSkillCLITest(unittest.TestCase):
         self.assertEqual(snapshot(self.root), before)
 
 
+    def test_doctor_human_output_reports_available_update(self) -> None:
+        self.install()
+        (self.source / "SKILL.md").write_bytes(self.payload["SKILL.md"] + b"\nNew version.\n")
+        before = snapshot(self.root)
+        result = subprocess.run(
+            [sys.executable, str(self.script), "doctor", "--skills-dir", str(self.skills_dir)],
+            cwd=self.repo, capture_output=True, text=True, timeout=20, check=False,
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("Update available", result.stdout)
+        self.assertEqual(snapshot(self.root), before)
+
+
 if __name__ == "__main__":
     unittest.main()
