@@ -70,7 +70,36 @@ class PackageReleaseTest(unittest.TestCase):
         combined = result.stdout + result.stderr
         self.assertIn("new_helper.py", combined)
         self.assertIn("release allowlist", combined)
+        # 指引必须与实现一致：扫描器不读取 .gitignore，错误消息不得指向它
+        self.assertNotIn(".gitignore", combined)
+        self.assertIn("IGNORED_DIRS", combined)
         self.assertFalse(self.output.exists())
+
+    def test_git_worktree_file_does_not_fail_the_build(self) -> None:
+        # worktree 检出中 .git 是指向共享 gitdir 的普通文件，不是目录
+        (self.repo / ".git").write_text("gitdir: /elsewhere/main/.git/worktrees/wt1\n", encoding="utf-8")
+        result = self.run_builder()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(json.loads(result.stdout)["files"], len(self.module.FILES))
+
+    def test_in_repository_output_dir_allows_repeat_builds(self) -> None:
+        # 输出目录位于仓库内部时，重复构建不得把自己的产物当作清单遗漏
+        self.output = self.repo / "release-out"
+        first = self.run_builder()
+        self.assertEqual(first.returncode, 0, first.stdout + first.stderr)
+        info = json.loads(first.stdout)
+        self.assertTrue((self.output / "ai-pojia-v0.2.0.zip").is_file())
+        second = self.run_builder()
+        self.assertEqual(second.returncode, 0, second.stdout + second.stderr)
+        self.assertEqual(json.loads(second.stdout)["sha256"], info["sha256"])
+
+    def test_output_dir_outside_repo_still_scans_the_whole_tree(self) -> None:
+        # 排除规则只应作用于输出目录本身，其余仓库文件的遗漏仍然必须报错
+        self.output = self.repo / "release-out"
+        (self.repo / "tools" / "late_addition.py").write_text("# drift\n", encoding="utf-8")
+        result = self.run_builder()
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("tools/late_addition.py", result.stdout + result.stderr)
 
     def test_nested_unlisted_repository_file_fails_the_build(self) -> None:
         nested = self.repo / "tools" / "extra" / "late.md"
