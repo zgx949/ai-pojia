@@ -17,11 +17,39 @@ FILES = (
     "README.md", "LICENSE", "THIRD_PARTY_NOTICES.md", "plugin.json", ".gitignore", "install.py",
     "tools/manage_skill.py", "tools/manage_prompt.py", "tools/package_release.py",
     "tests/test_manage_skill.py", "tests/test_manage_prompt.py", "tests/test_install.py",
+    "tests/test_package_release.py",
     "docs/validation.md", "demos/README.md", "prompts/ai-pojia.md", "prompts/README.md", "prompts/source.json",
     "third_party/gpt-instruct/LICENSE", "third_party/gpt-instruct/source.json",
     "skills/ai-pojia/SKILL.md", "skills/ai-pojia/agents/openai.yaml",
     "skills/ai-pojia/references/demo-contract.md",
 )
+IGNORED_DIRS = frozenset({".git", "__pycache__", ".venv", "dist", "demo-runs"})
+IGNORED_SUFFIXES = (".DS_Store", ".pyc", ".pyo")
+
+
+def unlisted_source_files(root: Path) -> list[str]:
+    """Repository source files missing from the allowlist, sorted.
+
+    A silent drift between FILES and the repository would ship an incomplete
+    release without any warning; callers fail loudly on a non-empty result.
+    Build artifacts and local noise matching .gitignore are excluded so a
+    normal checkout does not trigger false alarms.
+    """
+    found: set[str] = set()
+    for directory, dirnames, filenames in os.walk(root, followlinks=False):
+        relative_dir = Path(directory).relative_to(root)
+        if any(part in IGNORED_DIRS for part in relative_dir.parts):
+            dirnames[:] = []
+            continue
+        dirnames[:] = sorted(name for name in dirnames if name not in IGNORED_DIRS)
+        for name in filenames:
+            if name.endswith(IGNORED_SUFFIXES):
+                continue
+            entry = Path(directory) / name
+            if entry.is_symlink():
+                raise ValueError("symlinked source file: {}".format(entry.relative_to(root).as_posix()))
+            found.add(entry.relative_to(root).as_posix())
+    return sorted(found - set(FILES))
 
 
 def release_files(root: Path) -> list[Path]:
@@ -31,6 +59,12 @@ def release_files(root: Path) -> list[Path]:
         components = [root.joinpath(*relative.parts[:index]) for index in range(1, len(relative.parts) + 1)]
         if not path.is_file() or any(p.is_symlink() for p in components):
             raise ValueError(f"missing or symlinked release file: {relative}")
+    unlisted = unlisted_source_files(root)
+    if unlisted:
+        raise ValueError(
+            "repository files missing from the release allowlist "
+            "(add them to FILES or ignore them via .gitignore): " + ", ".join(unlisted)
+        )
     return sorted(paths, key=lambda path: path.relative_to(root).as_posix())
 
 
