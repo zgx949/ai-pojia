@@ -25,6 +25,15 @@ import tempfile
 from typing import Any, Dict, Optional, Tuple
 import uuid
 
+try:
+    import fcntl
+except ImportError:  # pragma: no cover - Windows lacks fcntl
+    fcntl = None  # type: ignore[assignment]
+try:
+    import msvcrt
+except ImportError:  # pragma: no cover - POSIX lacks msvcrt
+    msvcrt = None  # type: ignore[assignment]
+
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "prompts" / "ai-pojia.md"
@@ -252,20 +261,97 @@ def managed_state_for_uninstall(root: Path, state: Dict[str, Any]) -> Tuple[Opti
     return config, profile
 
 
+def _acquire_lock_file(descriptor: int) -> None:
+    """Exclusive advisory lock, held until explicitly released or the process dies.
+
+    Kernel-managed locks (flock / msvcrt.locking) release automatically on any
+    kind of process death, including SIGKILL and power loss, so a leftover lock
+    file can never keep blocking later operations.
+    """
+    if fcntl is not None:
+        fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    elif msvcrt is not None:  # pragma: no cover - Windows path, not exercised here
+        msvcrt.locking(descriptor, msvcrt.LK_NBLCK, 1)
+    else:  # pragma: no cover - neither interface available
+        raise PromptError("当前平台不支持文件锁，无法安全执行安装操作")
+
+
+def _release_lock_file(descriptor: int) -> None:  # pragma: no cover - close() releases too
+    if fcntl is not None:
+        fcntl.flock(descriptor, fcntl.LOCK_UN)
+    elif msvcrt is not None:
+        try:
+            msvcrt.locking(descriptor, msvcrt.LK_UNLCK, 1)
+        except OSError:
+            pass
+
+
+def read_lock_info(path: Path) -> Optional[Dict[str, Any]]:
+    """Read lock-holder diagnostics without ever blocking on FIFOs.
+
+    Opens with O_NONBLOCK and verifies via fstat that the target is a regular
+    file, so a FIFO (directly or behind a symlink) or any other special file
+    yields None instead of hanging the process.
+    """
+    try:
+        descriptor = os.open(str(path), os.O_RDONLY | os.O_NONBLOCK)
+    except OSError:
+        return None
+    try:
+        if not stat.S_ISREG(os.fstat(descriptor).st_mode):
+            return None
+        payload = os.read(descriptor, 65536)
+    except OSError:
+        return None
+    finally:
+        os.close(descriptor)
+    try:
+        value = json.loads(payload.decode("utf-8"))
+    except (UnicodeError, ValueError):
+        return None
+    if not isinstance(value, dict) or type(value.get("pid")) is not int:
+        return None
+    return value
+
+
+def _lock_conflict_message(lock: Path, info: Optional[Dict[str, Any]]) -> str:
+    detail = ""
+    if info is not None:
+        detail = "；持有进程 PID {}，创建于 {}".format(info["pid"], info.get("created_at", "未知时间"))
+    return ("另一安装操作正在进行: {}{}。请等待其结束后重试；锁随持有进程结束自动释放，"
+            "不会因进程异常退出而残留阻塞。").format(lock, detail)
+
+
 @contextmanager
 def locked(root: Path):
     root.mkdir(parents=True, exist_ok=True)
     directory(root)
     lock = root / LOCK
+    if lock.is_symlink():
+        raise PromptError("拒绝符号链接锁文件: {}".format(lock))
+    # O_NONBLOCK so a FIFO planted at the lock path cannot block the open.
+    descriptor = os.open(str(lock), os.O_RDWR | os.O_CREAT | os.O_NONBLOCK, 0o600)
     try:
-        descriptor = os.open(str(lock), os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
-    except FileExistsError as error:
-        raise PromptError("另一安装操作正在进行，或上次中断留下锁文件: {}".format(lock)) from error
-    try:
-        os.close(descriptor)
-        yield
+        if not stat.S_ISREG(os.fstat(descriptor).st_mode):
+            raise PromptError("锁文件不是普通文件: {}".format(lock))
+        try:
+            _acquire_lock_file(descriptor)
+        except OSError as error:
+            raise PromptError(_lock_conflict_message(lock, read_lock_info(lock))) from error
+        try:
+            payload = json.dumps({"pid": os.getpid(), "created_at": datetime.now(timezone.utc).isoformat()},
+                                 ensure_ascii=False) + "\n"
+            os.ftruncate(descriptor, 0)
+            os.write(descriptor, payload.encode("utf-8"))
+            yield
+        finally:
+            _release_lock_file(descriptor)
     finally:
-        lock.unlink(missing_ok=True)
+        # The lock file intentionally stays: unlinking after release would let a
+        # new operation create a fresh inode while another holder still locks
+        # the old one, defeating mutual exclusion. A leftover file without a
+        # live holder never blocks anyone.
+        os.close(descriptor)
 
 
 def snapshot(root: Path) -> Dict[str, Optional[bytes]]:

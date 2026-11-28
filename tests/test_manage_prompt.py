@@ -11,6 +11,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import unittest
 
 try:
@@ -27,6 +28,7 @@ INSTALLER = PROJECT_ROOT / "tools" / "manage_prompt.py"
 PROMPT_NAME = "ai-pojia-instructions.md"
 STATE_NAME = ".ai-pojia-prompt-state.json"
 BACKUPS_NAME = ".ai-pojia-prompt-backups"
+LOCK_NAME = ".ai-pojia-prompt.lock"
 FIXTURE_PROMPT = "# Fixture instructions\n\nInspect the user's own demo and report evidence.\n示例文本。\n"
 PROVIDER_CONFIG = (
     "# User configuration; formatting belongs to the user.\n"
@@ -433,6 +435,140 @@ class ManagePromptCLITest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("Update available", result.stdout)
         self.assertEqual(snapshot(self.root), before)
+
+    # ---- lock behaviour (kernel-held flock; see locked()) ----
+
+    def write_lock(self, pid: int) -> Path:
+        lock = self.codex / LOCK_NAME
+        lock.write_text(
+            json.dumps({"pid": pid, "created_at": "2026-01-01T00:00:00+00:00"}) + "\n", encoding="utf-8"
+        )
+        return lock
+
+    def test_lock_file_left_by_dead_process_does_not_block(self) -> None:
+        self.install()
+        # 模拟任何形式的进程死亡：锁文件残留、内容任意（甚至是旧版空文件）。
+        # 内核锁随持有进程死亡自动释放，残留文件不再阻塞后续操作。
+        (self.codex / LOCK_NAME).write_text("", encoding="utf-8")
+        result = self.assert_success(self.run_cli("uninstall"))
+        self.assertEqual(result["status"], "removed")
+        self.assertFalse(self.target.exists())
+        self.assertFalse(self.state.exists())
+        # 锁文件设计上保留（unlink 会破坏同 inode 互斥），但对后续操作无害
+        self.assertTrue((self.codex / LOCK_NAME).is_file())
+
+    def test_stale_lock_with_pending_update_still_installs(self) -> None:
+        self.install()
+        self.source.write_text(FIXTURE_PROMPT + "\nUpdated upstream.\n", encoding="utf-8")
+        (self.codex / LOCK_NAME).write_text("leftover garbage\n", encoding="utf-8")
+        result = self.assert_success(self.run_cli("install"))
+        self.assertEqual(result["status"], "updated")
+
+    def test_live_holder_refuses_with_diagnostics(self) -> None:
+        self.install()
+        lock = self.codex / LOCK_NAME
+        # 在测试进程中真实持有内核锁（CLI 在子进程中运行，跨进程互斥生效）
+        descriptor = os.open(str(lock), os.O_RDWR | os.O_CREAT, 0o600)
+        try:
+            import fcntl
+            fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            lock.write_text(
+                json.dumps({"pid": os.getpid(), "created_at": "2026-01-01T00:00:00+00:00"}) + "\n",
+                encoding="utf-8",
+            )
+            before = snapshot(self.root)
+            result = self.run_cli("uninstall")
+            self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+            data = json.loads(result.stdout)
+            self.assertIn("另一安装操作正在进行", data["error"])
+            self.assertIn("PID {}".format(os.getpid()), data["error"])
+            self.assertEqual(snapshot(self.root), before)
+        finally:
+            import fcntl
+            fcntl.flock(descriptor, fcntl.LOCK_UN)
+            os.close(descriptor)
+
+    @unittest.skipIf(os.name != "posix", "os.mkfifo is POSIX-only")
+    def test_symlink_lock_to_fifo_refuses_without_hanging(self) -> None:
+        # 回归：read_lock_info 若跟随符号链接读取 FIFO 会永久阻塞
+        self.install()
+        fifo = self.root / "outside-fifo"
+        os.mkfifo(str(fifo))
+        lock = self.codex / LOCK_NAME
+        lock.unlink()  # 先移除 install 留下的普通锁文件，再植入符号链接
+        self.symlink(lock, fifo)
+        result = self.run_cli("uninstall")  # run_cli 带 timeout=20，挂起会直接失败
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertTrue(lock.is_symlink())
+
+    @unittest.skipIf(os.name != "posix", "os.mkfifo is POSIX-only")
+    def test_fifo_lock_refuses_without_hanging(self) -> None:
+        self.install()
+        (self.codex / LOCK_NAME).unlink()  # 先移除 install 留下的普通锁文件
+        os.mkfifo(str(self.codex / LOCK_NAME))
+        result = self.run_cli("uninstall")  # 同样验证 O_NONBLOCK 打开路径不会挂起
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_concurrent_critical_sections_never_overlap(self) -> None:
+        # 内核锁的原子性：任何时刻至多一个持有者。竞争者在临界区内短暂停留并
+        # 记录时间区间，断言区间不重叠——顺序获取是合法行为，重叠才是互斥失效
+        # （对应评审要求的双恢复者竞争场景；flock 方案下不存在"恢复者"）。
+        import importlib.util
+        import time
+        spec = importlib.util.spec_from_file_location(
+            "manage_prompt_under_test", str(self.script)
+        )
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+
+        held = threading.Event()
+        release = threading.Event()
+        outcomes: list[str] = []
+        intervals: dict[str, tuple[float, float]] = {}
+
+        def holder() -> None:
+            with module.locked(self.codex):
+                held.set()
+                release.wait(20)
+            outcomes.append("holder released")
+
+        def contender(tag: str, gate: threading.Event, hold: float = 0.0) -> None:
+            gate.wait(20)
+            try:
+                with module.locked(self.codex):
+                    started = time.monotonic()
+                    outcomes.append(tag + " acquired")
+                    time.sleep(hold)
+                    intervals[tag] = (started, time.monotonic())
+            except module.PromptError:
+                outcomes.append(tag + " refused")
+
+        first_gate = threading.Event()
+        t0 = threading.Thread(target=holder)
+        t0.start()
+        held.wait(20)
+        # 持有期间两个并发竞争者都必须被拒绝
+        c1 = threading.Thread(target=contender, args=("contender-1", first_gate))
+        c2 = threading.Thread(target=contender, args=("contender-2", first_gate))
+        c1.start(); c2.start(); first_gate.set(); c1.join(20); c2.join(20)
+        refused = [name for name in outcomes if "refused" in name]
+        self.assertEqual(sorted(refused), ["contender-1 refused", "contender-2 refused"])
+        release.set(); t0.join(20)
+        # 释放后两个竞争者竞速：各自获取但临界区必须互不重叠
+        outcomes.clear()
+        race_gate = threading.Event()
+        r1 = threading.Thread(target=contender, args=("racer-1", race_gate, 0.15))
+        r2 = threading.Thread(target=contender, args=("racer-2", race_gate, 0.15))
+        r1.start(); r2.start(); race_gate.set(); r1.join(20); r2.join(20)
+        # 竞速的合法结果：两者先后获取（临界区不重叠），或后到者撞上前者
+        # 0.15 秒的持锁窗口被拒绝——两种结果都证明互斥生效
+        self.assertTrue(1 <= len(intervals) <= 2, str(outcomes))
+        if len(intervals) == 2:
+            (a_start, a_end), (b_start, b_end) = intervals["racer-1"], intervals["racer-2"]
+            self.assertTrue(
+                a_end <= b_start or b_end <= a_start,
+                "临界区重叠——互斥被破坏: {}".format(intervals),
+            )
 
 
 if __name__ == "__main__":

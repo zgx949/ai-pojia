@@ -16,6 +16,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 PROFILE = "ai-pojia-instructions.md"
 PROMPT_STATE = ".ai-pojia-prompt-state.json"
+PROMPT_LOCK = ".ai-pojia-prompt.lock"
 FIXTURE = "# Safe fixture\n\nInspect the user's own demo and report evidence.\n"
 CONFIG = (
     '# Preserve all user settings and comments.\n'
@@ -190,6 +191,19 @@ class CombinedInstallerTest(unittest.TestCase):
         self.assertGreaterEqual(len(output["recovery_commands"]), 2)
         for recovery in output["recovery_commands"]:
             self.assertIn(str(self.codex), recovery["argv"])
+
+    def test_lock_file_left_behind_by_dead_process_is_harmless_end_to_end(self) -> None:
+        self.install()
+        (self.codex / PROMPT_LOCK).write_text("leftover from a killed process\n", encoding="utf-8")
+        result, output = self.run_cli("--uninstall")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(output["status"], "removed")
+        self.assertEqual(output["completed_components"], ["prompt", "skill"])
+        self.assertFalse(self.profile.exists())
+        self.assertFalse((self.codex / PROMPT_STATE).exists())
+        self.assertFalse(self.skill.exists())
+        # 内核锁随进程死亡自动释放；残留锁文件保留但无害（unlink 会破坏同 inode 互斥）
+        self.assertTrue((self.codex / PROMPT_LOCK).is_file())
 
     def test_invalid_child_output_is_not_echoed(self) -> None:
         (self.repo / "tools" / "manage_prompt.py").write_text(
