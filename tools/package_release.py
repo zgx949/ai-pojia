@@ -17,25 +17,75 @@ FILES = (
     "README.md", "LICENSE", "THIRD_PARTY_NOTICES.md", "plugin.json", ".gitignore", "install.py",
     "tools/manage_skill.py", "tools/manage_prompt.py", "tools/package_release.py",
     "tests/test_manage_skill.py", "tests/test_manage_prompt.py", "tests/test_install.py",
+    "tests/test_package_release.py",
     "docs/validation.md", "demos/README.md", "prompts/ai-pojia.md", "prompts/README.md", "prompts/source.json",
     "third_party/gpt-instruct/LICENSE", "third_party/gpt-instruct/source.json",
     "skills/ai-pojia/SKILL.md", "skills/ai-pojia/agents/openai.yaml",
     "skills/ai-pojia/references/demo-contract.md",
 )
+IGNORED_DIRS = frozenset({".git", "__pycache__", ".venv", "dist", "demo-runs"})
+# A worktree checkout keeps .git as a regular file pointing at the shared gitdir.
+IGNORED_NAMES = frozenset({".git"})
+IGNORED_SUFFIXES = (".DS_Store", ".pyc", ".pyo")
 
 
-def release_files(root: Path) -> list[Path]:
+def unlisted_source_files(root: Path, excluded: Path | None = None) -> list[str]:
+    """Repository source files missing from the allowlist, sorted.
+
+    A silent drift between FILES and the repository would ship an incomplete
+    release without any warning; callers fail loudly on a non-empty result.
+    Build artifacts and local noise matching the built-in ignore lists are
+    excluded so a normal checkout does not trigger false alarms. `excluded`
+    (the resolved build output directory) is skipped as well, so repeat builds
+    into an in-repository output directory do not flag their own artifacts.
+    """
+    excluded = None if excluded is None else Path(os.path.abspath(excluded))
+    found: set[str] = set()
+    for directory, dirnames, filenames in os.walk(root, followlinks=False):
+        relative_dir = Path(directory).relative_to(root)
+        if any(part in IGNORED_DIRS for part in relative_dir.parts):
+            dirnames[:] = []
+            continue
+        here = Path(directory)
+        if excluded is not None and here.is_relative_to(excluded):
+            dirnames[:] = []
+            continue
+        dirnames[:] = sorted(
+            name for name in dirnames
+            if name not in IGNORED_DIRS
+            and not (excluded is not None and (here / name).is_relative_to(excluded))
+        )
+        for name in filenames:
+            if name in IGNORED_NAMES or name.endswith(IGNORED_SUFFIXES):
+                continue
+            entry = here / name
+            if excluded is not None and entry.is_relative_to(excluded):
+                continue
+            if entry.is_symlink():
+                raise ValueError("symlinked source file: {}".format(entry.relative_to(root).as_posix()))
+            found.add(entry.relative_to(root).as_posix())
+    return sorted(found - set(FILES))
+
+
+def release_files(root: Path, output_dir: Path | None = None) -> list[Path]:
     paths = [root / name for name in FILES]
     for path in paths:
         relative = path.relative_to(root)
         components = [root.joinpath(*relative.parts[:index]) for index in range(1, len(relative.parts) + 1)]
         if not path.is_file() or any(p.is_symlink() for p in components):
             raise ValueError(f"missing or symlinked release file: {relative}")
+    unlisted = unlisted_source_files(root, output_dir)
+    if unlisted:
+        raise ValueError(
+            "repository files missing from the release allowlist "
+            "(add them to FILES, or extend IGNORED_DIRS / IGNORED_SUFFIXES in this "
+            "script to exclude build artifacts): " + ", ".join(unlisted)
+        )
     return sorted(paths, key=lambda path: path.relative_to(root).as_posix())
 
 
 def build(output_dir: Path) -> dict[str, object]:
-    files = release_files(ROOT)
+    files = release_files(ROOT, output_dir.resolve())
     metadata = json.loads((ROOT / "plugin.json").read_text(encoding="utf-8"))
     name, version = metadata["name"], metadata["version"]
     if name != "ai-pojia" or not isinstance(version, str) or not version or any(c not in "0123456789.-abcdefghijklmnopqrstuvwxyz" for c in version):
