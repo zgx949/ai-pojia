@@ -346,9 +346,10 @@ def uninstall(root: Path, dry_run: bool = False) -> Dict[str, Any]:
             raise PromptError("存在未受管的同名提示词，未删除")
         return dict(result("uninstall", root), status="missing")
     config = verify_managed(root, state)
-    directory(root / BACKUPS)
     if digest(config) == state["clean_config_sha256"]:
         if state["config_before_existed"]:
+            # Only this branch reads the install-time baseline backup.
+            directory(root / BACKUPS)
             baseline = root / BACKUPS / state["baseline_backup"]
             directory(baseline)
             restored = read_regular(baseline / "config.toml")
