@@ -170,6 +170,9 @@ def main(argv: Optional[list[str]] = None) -> int:
             print("{}：{}".format(LABELS[component], data.get("error", data.get("message", data["status"]))))
         if args.action == "doctor":
             print("提示词启用：{}；Skill 已安装：{}。".format("是" if output["prompt_enabled"] else "否", "是" if output["skill_installed"] else "否"))
+            for component in COMPONENTS:
+                if output["components"][component].get("update_available"):
+                    print("{}：检测到可用更新，重新运行 python3 install.py 更新。".format(LABELS[component]))
             print("源文件摘要：" + json.dumps(output["source_hashes"], ensure_ascii=False, sort_keys=True))
         if code:
             for recovery in output.get("recovery_commands", []):

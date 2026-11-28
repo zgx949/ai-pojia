@@ -306,6 +306,8 @@ def main(argv: Optional[list] = None) -> int:
     else:
         print("{}: {}".format(result["status"], result.get("message", result.get("error", ""))))
         print("Skill: {}".format(result["destination"]))
+        if result.get("update_available"):
+            print("Update available: rerun the installer to refresh this skill.")
         if "backup" in result:
             print("归档 / backup: {}".format(result["backup"]))
     return code

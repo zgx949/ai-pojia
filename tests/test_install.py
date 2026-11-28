@@ -225,5 +225,35 @@ class CombinedInstallerTest(unittest.TestCase):
         self.assertFalse(self.skill.exists())
 
 
+    def test_doctor_human_output_surfaces_available_updates(self) -> None:
+        self.write_config()
+        self.install()
+        self.source.write_text(FIXTURE + "New prompt version.\n", encoding="utf-8")
+        (self.skill_source / "SKILL.md").write_text(
+            "---\nname: ai-pojia\ndescription: Updated fixture.\n---\n\n# Fixture v2\n",
+            encoding="utf-8",
+        )
+        before = snapshot(self.root)
+        result = subprocess.run(
+            [sys.executable, str(self.script), "--doctor", "--codex-dir", str(self.codex)],
+            cwd=self.repo, env=dict(os.environ, CODEX_HOME=str(self.codex)),
+            capture_output=True, text=True, timeout=30, check=False,
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("提示词：检测到可用更新", result.stdout)
+        self.assertIn("Skill：检测到可用更新", result.stdout)
+        self.assertEqual(snapshot(self.root), before)
+
+    def test_doctor_human_output_is_silent_when_up_to_date(self) -> None:
+        self.install()
+        result = subprocess.run(
+            [sys.executable, str(self.script), "--doctor", "--codex-dir", str(self.codex)],
+            cwd=self.repo, env=dict(os.environ, CODEX_HOME=str(self.codex)),
+            capture_output=True, text=True, timeout=30, check=False,
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertNotIn("可用更新", result.stdout)
+
+
 if __name__ == "__main__":
     unittest.main()

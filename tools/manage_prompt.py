@@ -442,6 +442,8 @@ def main(argv: Optional[list] = None) -> int:
     else:
         print("{}: {}".format(output["status"], output.get("error", "")))
         print("Profile: {}".format(output["profile"]))
+        if output.get("update_available"):
+            print("Update available: rerun the installer to refresh the instruction profile.")
         if "backup" in output:
             print("Backup: {}".format(output["backup"]))
     return code
