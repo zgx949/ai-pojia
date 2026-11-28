@@ -214,5 +214,16 @@ class CombinedInstallerTest(unittest.TestCase):
         self.assertFalse(self.skill.exists())
 
 
+    def test_uninstall_without_profile_removes_both_components(self) -> None:
+        """A deleted profile must not deadlock the combined uninstall."""
+        self.install()
+        self.profile.unlink()
+        result, output = self.run_cli("--uninstall")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(output["completed_components"], ["prompt", "skill"])
+        self.assertFalse(self.profile.exists())
+        self.assertFalse(self.skill.exists())
+
+
 if __name__ == "__main__":
     unittest.main()

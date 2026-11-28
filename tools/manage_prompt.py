@@ -236,6 +236,22 @@ def verify_managed(root: Path, state: Dict[str, Any]) -> bytes:
     return config
 
 
+def managed_state_for_uninstall(root: Path, state: Dict[str, Any]) -> Tuple[Optional[bytes], Optional[bytes]]:
+    """Relaxed verification for uninstall only.
+
+    The user may legitimately have deleted the managed profile or the whole
+    config; missing files are recoverable, so uninstall proceeds. Edited
+    content still blocks removal, because deleting it would lose the edits.
+    """
+    config = read_regular(root / "config.toml")
+    profile = read_regular(root / PROFILE)
+    if profile is not None and digest(profile) != state["prompt_sha256"]:
+        raise PromptError("已安装提示词被修改，未覆盖或删除")
+    if config is not None and current_field(config.decode("utf-8")) != state["managed_line"]:
+        raise PromptError("指令字段已被其他操作修改，未覆盖配置")
+    return config, profile
+
+
 @contextmanager
 def locked(root: Path):
     root.mkdir(parents=True, exist_ok=True)
@@ -345,8 +361,10 @@ def uninstall(root: Path, dry_run: bool = False) -> Dict[str, Any]:
         if before[PROFILE] is not None:
             raise PromptError("存在未受管的同名提示词，未删除")
         return dict(result("uninstall", root), status="missing")
-    config = verify_managed(root, state)
-    if digest(config) == state["clean_config_sha256"]:
+    config, _profile = managed_state_for_uninstall(root, state)
+    if config is None:
+        restored = None
+    elif digest(config) == state["clean_config_sha256"]:
         if state["config_before_existed"]:
             # Only this branch reads the install-time baseline backup.
             directory(root / BACKUPS)
