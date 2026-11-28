@@ -203,5 +203,16 @@ class CombinedInstallerTest(unittest.TestCase):
         self.assertEqual(snapshot(self.root), before)
 
 
+    def test_uninstall_without_backup_dir_removes_both_components(self) -> None:
+        """A combined uninstall must not stop halfway after the backup dir was cleaned."""
+        self.install()
+        shutil.rmtree(self.codex / ".ai-pojia-prompt-backups")
+        result, output = self.run_cli("--uninstall")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(output["completed_components"], ["prompt", "skill"])
+        self.assertFalse(self.profile.exists())
+        self.assertFalse(self.skill.exists())
+
+
 if __name__ == "__main__":
     unittest.main()
