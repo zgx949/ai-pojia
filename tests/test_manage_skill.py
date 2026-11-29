@@ -274,6 +274,40 @@ class ManageSkillCLITest(unittest.TestCase):
         self.assertIn("Update available", result.stdout)
         self.assertEqual(snapshot(self.root), before)
 
+    def test_backup_path_occupied_by_file_blocks_first_install_without_writes(self) -> None:
+        # 回归：首次安装若跳过备份目录预检，会"装得上、卸不掉"——
+        # 卸载时 backup_destination() 在该路径 mkdir 失败，Skill 永久残留。
+        self.skills_dir.mkdir(parents=True)
+        backup_path = self.skills_dir / ".ai-pojia-backups"
+        backup_path.write_text("my own notes\n", encoding="utf-8")
+        before = snapshot(self.root)
+        result = self.run_cli("install")
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("not a directory", json.loads(result.stdout).get("error", ""))
+        self.assertFalse(self.target.exists())
+        self.assertEqual(snapshot(self.root), before)
+
+    def test_backup_path_occupied_by_file_blocks_dry_run_without_writes(self) -> None:
+        self.skills_dir.mkdir(parents=True)
+        backup_path = self.skills_dir / ".ai-pojia-backups"
+        backup_path.write_text("my own notes\n", encoding="utf-8")
+        before = snapshot(self.root)
+        result = self.run_cli("install", "--dry-run")
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(snapshot(self.root), before)
+
+    def test_backup_path_symlink_is_rejected_without_following_it(self) -> None:
+        self.skills_dir.mkdir(parents=True)
+        outside = self.root / "outside"
+        outside.mkdir()
+        self.make_symlink(self.skills_dir / ".ai-pojia-backups", outside, directory=True)
+        before = snapshot(self.root)
+        result = self.run_cli("install")
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("symlink", json.loads(result.stdout).get("error", ""))
+        self.assertFalse(self.target.exists())
+        self.assertEqual(snapshot(self.root), before)
+
 
 if __name__ == "__main__":
     unittest.main()

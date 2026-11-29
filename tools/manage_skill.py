@@ -171,6 +171,9 @@ def base_result(action: str, skills_dir: Path) -> Dict[str, Any]:
 
 def install(skills_dir: Path, dry_run: bool) -> Dict[str, Any]:
     checked_directory(skills_dir, missing_ok=True)
+    # 备份目录在更新与卸载时都会被写入；首次安装也要提前确认该路径可用，
+    # 否则会出现"装得上、卸不掉"的部分失败状态。
+    checked_directory(skills_dir / BACKUPS_NAME, missing_ok=True)
     source_files = inventory(SOURCE)
     target = skills_dir / SKILL_NAME
     if target.is_symlink():
@@ -182,7 +185,6 @@ def install(skills_dir: Path, dry_run: bool) -> Dict[str, Any]:
         if current == source_files:
             result.update(status="unchanged", message="已安装相同内容 / already installed")
             return result
-        checked_directory(skills_dir / BACKUPS_NAME, missing_ok=True)
     if dry_run:
         result.update(status="dry_run", planned_status="updated" if exists else "installed",
                       files=len(source_files), message="仅预览，未写入 / no files written")
