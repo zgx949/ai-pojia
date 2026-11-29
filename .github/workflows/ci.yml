@@ -1,0 +1,79 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Windows 的管道默认编码是 cp1252，而工具输出包含中文；
+# 强制 UTF-8 模式让所有平台的 Python 进程（含测试子进程）行为一致。
+env:
+  PYTHONUTF8: "1"
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: tests (${{ matrix.os }}, Python ${{ matrix.python-version }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, python-version: "3.9" }
+          - { os: ubuntu-latest, python-version: "3.10" }
+          - { os: ubuntu-latest, python-version: "3.11" }
+          - { os: ubuntu-latest, python-version: "3.12" }
+          - { os: ubuntu-latest, python-version: "3.13" }
+          - { os: macos-latest, python-version: "3.13" }
+          - { os: windows-latest, python-version: "3.13" }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Run test suite
+        run: python -m unittest discover -s tests -v
+
+  release-build:
+    name: release build smoke test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Build release archive
+        run: python tools/package_release.py --output-dir dist
+      - name: Verify checksum and archive contents
+        run: |
+          python - <<'PY'
+          import hashlib
+          import sys
+          import zipfile
+          from pathlib import Path
+
+          sys.path.insert(0, "tools")
+          import package_release as pr
+
+          archives = sorted(Path("dist").glob("*.zip"))
+          assert len(archives) == 1, "expected exactly one archive, got: %s" % archives
+          archive = archives[0]
+
+          checksum = archive.with_suffix(archive.suffix + ".sha256")
+          expected = checksum.read_text(encoding="utf-8").split()[0]
+          actual = hashlib.sha256(archive.read_bytes()).hexdigest()
+          assert expected == actual, "checksum mismatch: %s != %s" % (expected, actual)
+
+          with zipfile.ZipFile(archive) as bundle:
+              names = {entry.split("/", 1)[1] for entry in bundle.namelist() if "/" in entry}
+          assert names == set(pr.FILES), "archive mismatch: %s" % (names ^ set(pr.FILES))
+
+          print("release build verified: %s (%d files)" % (archive.name, len(names)))
+          PY
