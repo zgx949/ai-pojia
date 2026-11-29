@@ -254,6 +254,19 @@ class CombinedInstallerTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertNotIn("可用更新", result.stdout)
 
+    def test_occupied_skill_backup_path_blocks_combined_install_in_preflight(self) -> None:
+        # 一键入口应在预检阶段即拒绝，绝不进入"prompt 已改、skill 装不上"的部分状态。
+        (self.codex / "skills").mkdir(parents=True)
+        (self.codex / "skills" / ".ai-pojia-backups").write_text("my own notes\n", encoding="utf-8")
+        before = snapshot(self.root)
+        result, output = self.run_cli()
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(output["status"], "error")
+        self.assertEqual(output.get("completed_components"), [])
+        self.assertFalse((self.codex / PROFILE).exists())
+        self.assertFalse((self.codex / "skills" / "ai-pojia").exists())
+        self.assertEqual(snapshot(self.root), before)
+
 
 if __name__ == "__main__":
     unittest.main()
