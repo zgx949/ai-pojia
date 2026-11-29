@@ -365,11 +365,37 @@ class ManagePromptCLITest(unittest.TestCase):
         expected = PROVIDER_CONFIG.replace("https://example.invalid/v1", "https://changed.invalid/v2")
         self.assertEqual(self.config.read_text(encoding="utf-8"), expected)
 
-    def test_uninstall_without_backup_dir_still_refuses_when_baseline_needed(self) -> None:
-        """A missing baseline is a real blocker when the original config must be restored."""
+    def test_uninstall_restores_original_config_without_backup_dir(self) -> None:
+        """An intact install stays removable: the clean config plus the recorded
+        original field reconstructs the pre-install config, verified by digest."""
         self.write_config(PROVIDER_CONFIG)
         self.install()
         shutil.rmtree(self.backups)
+        result = self.assert_success(self.run_cli("uninstall"))
+        self.assertEqual(result["status"], "removed")
+        self.assertFalse(self.target.exists())
+        self.assertFalse(self.state.exists())
+        self.assertEqual(self.config.read_text(encoding="utf-8"), PROVIDER_CONFIG)
+
+    def test_uninstall_survives_corrupted_baseline_backup(self) -> None:
+        """A corrupted baseline no longer blocks removal when reconstruction verifies."""
+        self.write_config(PROVIDER_CONFIG)
+        self.install()
+        baseline = self.backups / json.loads(self.state.read_text(encoding="utf-8"))["baseline_backup"]
+        (baseline / "config.toml").write_text("# corrupted bytes \xff\n", encoding="utf-8")
+        result = self.assert_success(self.run_cli("uninstall"))
+        self.assertEqual(result["status"], "removed")
+        self.assertEqual(self.config.read_text(encoding="utf-8"), PROVIDER_CONFIG)
+
+    def test_uninstall_refuses_when_neither_baseline_nor_reconstruction_matches(self) -> None:
+        """With no usable baseline, a digest mismatch must still refuse rather than
+        restore unverified content."""
+        self.write_config(PROVIDER_CONFIG)
+        self.install()
+        shutil.rmtree(self.backups)
+        tampered = json.loads(self.state.read_text(encoding="utf-8"))
+        tampered["config_before_sha256"] = "0" * 64
+        self.state.write_text(json.dumps(tampered), encoding="utf-8")
         before = snapshot(self.root)
         result = self.run_cli("uninstall")
         self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
@@ -377,6 +403,7 @@ class ManagePromptCLITest(unittest.TestCase):
 
     def test_uninstall_dry_run_without_backup_dir_is_zero_write(self) -> None:
         """Dry-run must also tolerate a missing backup dir without writing anything."""
+        self.write_config(PROVIDER_CONFIG)
         self.install()
         shutil.rmtree(self.backups)
         before = snapshot(self.root)
