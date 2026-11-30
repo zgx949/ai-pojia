@@ -8,6 +8,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import sys
 import tempfile
 import zipfile
 
@@ -62,7 +63,17 @@ def build(output_dir: Path) -> dict[str, object]:
     return {"archive": str(archive.resolve()), "sha256": digest, "files": len(files)}
 
 
+def utf8_streams() -> None:
+    """Keep output printable on a legacy console code page; paths may be non-ASCII."""
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding="utf-8", errors="backslashreplace")
+        except (AttributeError, OSError, ValueError):
+            pass
+
+
 def main() -> int:
+    utf8_streams()
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output-dir", type=Path, default=ROOT / "dist")
     args = parser.parse_args()

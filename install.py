@@ -31,12 +31,35 @@ def child_command(component: str, action: str, codex_dir: Path, *, dry_run: bool
     return command
 
 
+def utf8_streams() -> None:
+    """Inseparable from printing bilingual output on a legacy console code page.
+
+    Windows consoles, and pipes under a non-UTF-8 locale, default to a legacy
+    encoding (cp1252, cp936, ...) where printing the Chinese messages raises
+    UnicodeEncodeError before any result can be reported. The JSON contract also
+    promises UTF-8, so pin both streams instead of inheriting the locale.
+    """
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding="utf-8", errors="backslashreplace")
+        except (AttributeError, OSError, ValueError):
+            pass
+
+
+def child_environment() -> dict[str, str]:
+    """Children must emit UTF-8 so the parent's decoding below stays valid."""
+    environment = dict(os.environ)
+    environment["PYTHONIOENCODING"] = "utf-8"
+    return environment
+
+
 def invoke(component: str, action: str, codex_dir: Path, *, dry_run: bool = False) -> tuple[dict[str, Any], bool]:
     """Never echo a child traceback, raw stdout, stderr, or configuration contents."""
     try:
         completed = subprocess.run(
             child_command(component, action, codex_dir, dry_run=dry_run),
             capture_output=True, text=True, encoding="utf-8", check=False,
+            env=child_environment(),
         )
     except (OSError, UnicodeError):
         return {"status": "error", "error": "无法运行{}管理工具，请检查 Python 和工具文件。".format(LABELS[component])}, False
@@ -159,6 +182,7 @@ def parser() -> argparse.ArgumentParser:
 
 
 def main(argv: Optional[list[str]] = None) -> int:
+    utf8_streams()
     args = parser().parse_args(argv)
     codex_dir = Path(args.codex_dir).expanduser().absolute()
     output, code = execute(args.action, codex_dir, args.dry_run)
