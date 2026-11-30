@@ -385,6 +385,39 @@ class ManagePromptCLITest(unittest.TestCase):
         self.assertEqual(snapshot(self.root), before)
 
 
+    def test_uninstall_recovers_when_the_managed_field_was_removed(self) -> None:
+        """Deleting the managed line by hand must not deadlock every command.
+
+        The user already switched the profile off, so uninstall reclaims only its
+        own payload and leaves the edited config byte-identical; reinstall works after.
+        """
+        self.write_config(PROVIDER_CONFIG)
+        self.install()
+        kept = "".join(
+            line for line in self.config.read_text(encoding="utf-8").splitlines(True)
+            if "ai-pojia-instructions" not in line
+        )
+        self.config.write_text(kept, encoding="utf-8")
+        result = self.assert_success(self.run_cli("uninstall"))
+        self.assertEqual(result["status"], "removed")
+        self.assertFalse(self.target.exists())
+        self.assertFalse(self.state.exists())
+        self.assertEqual(self.config.read_text(encoding="utf-8"), kept)
+        self.install()
+
+    def test_uninstall_dry_run_when_the_managed_field_was_removed_is_zero_write(self) -> None:
+        self.write_config(PROVIDER_CONFIG)
+        self.install()
+        kept = "".join(
+            line for line in self.config.read_text(encoding="utf-8").splitlines(True)
+            if "ai-pojia-instructions" not in line
+        )
+        self.config.write_text(kept, encoding="utf-8")
+        before = snapshot(self.root)
+        result = self.assert_success(self.run_cli("uninstall", "--dry-run"))
+        self.assertEqual(result["status"], "dry_run")
+        self.assertEqual(snapshot(self.root), before)
+
     def test_uninstall_succeeds_when_managed_profile_was_deleted(self) -> None:
         """Deleting the managed profile must not deadlock uninstall."""
         self.write_config(PROVIDER_CONFIG)

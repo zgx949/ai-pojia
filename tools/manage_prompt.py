@@ -231,25 +231,36 @@ def verify_managed(root: Path, state: Dict[str, Any]) -> bytes:
         raise PromptError("受管配置或提示词缺失，已保留现场")
     if digest(profile) != state["prompt_sha256"]:
         raise PromptError("已安装提示词被修改，未覆盖或删除")
-    if current_field(config.decode("utf-8")) != state["managed_line"]:
+    field = current_field(config.decode("utf-8"))
+    if field != state["managed_line"]:
+        if field is None:
+            raise PromptError("指令字段已从配置中移除，未覆盖配置；可运行卸载清理残留")
         raise PromptError("指令字段已被其他操作修改，未覆盖配置")
     return config
 
 
-def managed_state_for_uninstall(root: Path, state: Dict[str, Any]) -> Tuple[Optional[bytes], Optional[bytes]]:
+def managed_state_for_uninstall(root: Path, state: Dict[str, Any]) -> Tuple[Optional[bytes], Optional[bytes], bool]:
     """Relaxed verification for uninstall only.
 
-    The user may legitimately have deleted the managed profile or the whole
-    config; missing files are recoverable, so uninstall proceeds. Edited
-    content still blocks removal, because deleting it would lose the edits.
+    The user may legitimately have deleted the managed profile, the whole config,
+    or just the managed instruction line; all three are recoverable, so uninstall
+    proceeds. Edited content still blocks removal, because deleting it would lose
+    the edits. The third element reports a removed instruction line so the caller
+    can leave the remaining config untouched instead of reinstating the original
+    field over an edit the user made on purpose.
     """
     config = read_regular(root / "config.toml")
     profile = read_regular(root / PROFILE)
     if profile is not None and digest(profile) != state["prompt_sha256"]:
         raise PromptError("已安装提示词被修改，未覆盖或删除")
-    if config is not None and current_field(config.decode("utf-8")) != state["managed_line"]:
-        raise PromptError("指令字段已被其他操作修改，未覆盖配置")
-    return config, profile
+    field_removed = False
+    if config is not None:
+        field = current_field(config.decode("utf-8"))
+        if field is None:
+            field_removed = True
+        elif field != state["managed_line"]:
+            raise PromptError("指令字段已被其他操作修改，未覆盖配置")
+    return config, profile, field_removed
 
 
 @contextmanager
@@ -361,8 +372,12 @@ def uninstall(root: Path, dry_run: bool = False) -> Dict[str, Any]:
         if before[PROFILE] is not None:
             raise PromptError("存在未受管的同名提示词，未删除")
         return dict(result("uninstall", root), status="missing")
-    config, _profile = managed_state_for_uninstall(root, state)
-    if config is None:
+    config, _profile, field_removed = managed_state_for_uninstall(root, state)
+    if field_removed:
+        # The managed line is gone, so the switch is already off. Restoring
+        # original_field would undo that edit; only reclaim our own payload.
+        restored = config
+    elif config is None:
         restored = None
     elif digest(config) == state["clean_config_sha256"]:
         if state["config_before_existed"]:
@@ -383,7 +398,12 @@ def uninstall(root: Path, dry_run: bool = False) -> Dict[str, Any]:
         if snapshot(root) != before:
             raise PromptError("操作期间文件发生变化，未写入")
         saved = backup(root, before)
-        apply_transaction(root, before, {"config.toml": restored, PROFILE: None, STATE: None})
+        changes: Dict[str, Optional[bytes]] = {}
+        if not field_removed:
+            changes["config.toml"] = restored
+        changes[PROFILE] = None
+        changes[STATE] = None
+        apply_transaction(root, before, changes)
     return dict(result("uninstall", root), status="removed", backup=str(root / BACKUPS / saved))
 
 
