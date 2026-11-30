@@ -377,6 +377,17 @@ class ManagePromptCLITest(unittest.TestCase):
         self.assertFalse(self.state.exists())
         self.assertEqual(self.config.read_text(encoding="utf-8"), PROVIDER_CONFIG)
 
+    def test_uninstall_restores_config_without_trailing_newline(self) -> None:
+        """Inserting the field appends a line ending to a final line that lacks one;
+        the reversal must drop it again when rebuilding without a baseline."""
+        original = 'model = "fixture-model"'
+        self.write_config(original)
+        self.install()
+        shutil.rmtree(self.backups)
+        result = self.assert_success(self.run_cli("uninstall"))
+        self.assertEqual(result["status"], "removed")
+        self.assertEqual(self.config.read_bytes(), original.encode("utf-8"))
+
     def test_uninstall_survives_corrupted_baseline_backup(self) -> None:
         """A corrupted baseline no longer blocks removal when reconstruction verifies."""
         self.write_config(PROVIDER_CONFIG)

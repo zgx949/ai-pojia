@@ -353,6 +353,23 @@ def install(root: Path, dry_run: bool = False) -> Dict[str, Any]:
                 source_sha256=digest(source), backup=str(root / BACKUPS / saved))
 
 
+def reconstruction_candidates(config: str, original_field: Optional[str]) -> list:
+    """Candidate originals obtained by reversing replace_field, most likely first.
+
+    Reversal is exact whenever the installer replaced the field in place. When it
+    had to insert the field it also appended a line ending to a final line that
+    lacked one, so the exact reversal then carries one extra ending; offer that
+    variant too. Callers must still accept a candidate only after the recorded
+    digest matches, so a wrong guess can never be restored.
+    """
+    base = replace_field(config, original_field).encode("utf-8")
+    candidates = [base]
+    for ending in (b"\r\n", b"\n"):
+        if base.endswith(ending):
+            candidates.append(base[: -len(ending)])
+    return candidates
+
+
 def uninstall(root: Path, dry_run: bool = False) -> Dict[str, Any]:
     directory(root, absent_ok=True)
     before = snapshot(root)
@@ -381,10 +398,12 @@ def uninstall(root: Path, dry_run: bool = False) -> Dict[str, Any]:
             except PromptError as error:
                 baseline_error = str(error)
             if baseline_error is not None:
-                candidate = replace_field(config.decode("utf-8"), state["original_field"]).encode("utf-8")
-                if digest(candidate) != state["config_before_sha256"]:
+                for candidate in reconstruction_candidates(config.decode("utf-8"), state["original_field"]):
+                    if digest(candidate) == state["config_before_sha256"]:
+                        restored = candidate
+                        break
+                else:
                     raise PromptError(baseline_error)
-                restored = candidate
         else:
             restored = None
     else:
