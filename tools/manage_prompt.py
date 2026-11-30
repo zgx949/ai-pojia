@@ -353,6 +353,23 @@ def install(root: Path, dry_run: bool = False) -> Dict[str, Any]:
                 source_sha256=digest(source), backup=str(root / BACKUPS / saved))
 
 
+def reconstruction_candidates(config: str, original_field: Optional[str]) -> list:
+    """Candidate originals obtained by reversing replace_field, most likely first.
+
+    Reversal is exact whenever the installer replaced the field in place. When it
+    had to insert the field it also appended a line ending to a final line that
+    lacked one, so the exact reversal then carries one extra ending; offer that
+    variant too. Callers must still accept a candidate only after the recorded
+    digest matches, so a wrong guess can never be restored.
+    """
+    base = replace_field(config, original_field).encode("utf-8")
+    candidates = [base]
+    for ending in (b"\r\n", b"\n"):
+        if base.endswith(ending):
+            candidates.append(base[: -len(ending)])
+    return candidates
+
+
 def uninstall(root: Path, dry_run: bool = False) -> Dict[str, Any]:
     directory(root, absent_ok=True)
     before = snapshot(root)
@@ -366,13 +383,27 @@ def uninstall(root: Path, dry_run: bool = False) -> Dict[str, Any]:
         restored = None
     elif digest(config) == state["clean_config_sha256"]:
         if state["config_before_existed"]:
-            # Only this branch reads the install-time baseline backup.
-            directory(root / BACKUPS)
-            baseline = root / BACKUPS / state["baseline_backup"]
-            directory(baseline)
-            restored = read_regular(baseline / "config.toml")
-            if restored is None or digest(restored) != state["config_before_sha256"]:
-                raise PromptError("原配置备份缺失或摘要不符，未卸载")
+            # Only this branch consults the install-time baseline backup. The clean
+            # config is exactly replace_field(original, managed_line), so reversing
+            # it and verifying the recorded digest recovers the original even when
+            # the baseline backup is gone; refuse only when neither source matches.
+            baseline_error = None
+            try:
+                directory(root / BACKUPS)
+                baseline = root / BACKUPS / state["baseline_backup"]
+                directory(baseline)
+                restored = read_regular(baseline / "config.toml")
+                if restored is None or digest(restored) != state["config_before_sha256"]:
+                    baseline_error = "原配置备份缺失或摘要不符，未卸载"
+            except PromptError as error:
+                baseline_error = str(error)
+            if baseline_error is not None:
+                for candidate in reconstruction_candidates(config.decode("utf-8"), state["original_field"]):
+                    if digest(candidate) == state["config_before_sha256"]:
+                        restored = candidate
+                        break
+                else:
+                    raise PromptError(baseline_error)
         else:
             restored = None
     else:
