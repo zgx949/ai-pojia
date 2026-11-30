@@ -423,7 +423,22 @@ def parser() -> argparse.ArgumentParser:
     return cli
 
 
+def utf8_streams() -> None:
+    """Keep bilingual output printable on a legacy console code page.
+
+    Windows consoles and pipes may default to cp1252/cp936, where printing these
+    messages raises UnicodeEncodeError and destroys the JSON contract (which is
+    UTF-8); pin both streams instead of inheriting the locale.
+    """
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding="utf-8", errors="backslashreplace")
+        except (AttributeError, OSError, ValueError):
+            pass
+
+
 def main(argv: Optional[list] = None) -> int:
+    utf8_streams()
     args = parser().parse_args(argv)
     root = Path(args.codex_dir).expanduser().absolute()
     try:

@@ -80,6 +80,45 @@ class CombinedInstallerTest(unittest.TestCase):
         self.codex.mkdir()
         self.config.write_text(CONFIG, encoding="utf-8")
 
+    def run_with_legacy_encoding(self, *arguments: str) -> subprocess.CompletedProcess[str]:
+        """Simulate a Windows legacy code page (cp1252) that cannot encode Chinese."""
+        return subprocess.run(
+            [sys.executable, str(self.script), *arguments, "--json", "--codex-dir", str(self.codex)],
+            cwd=self.repo,
+            env=dict(os.environ, CODEX_HOME=str(self.codex), PYTHONIOENCODING="ascii", PYTHONUTF8="0"),
+            capture_output=True, text=True, encoding="utf-8", timeout=30, check=False,
+        )
+
+    def test_install_survives_a_legacy_stdout_code_page(self) -> None:
+        """Both bilingual messages and child JSON must stay printable and decodable."""
+        result = self.run_with_legacy_encoding()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertNotIn("Traceback", result.stderr)
+        output = json.loads(result.stdout)
+        self.assertEqual(output["status"], "installed")
+        self.assertEqual(output["completed_components"], ["prompt", "skill"])
+
+    def test_doctor_survives_a_legacy_stdout_code_page(self) -> None:
+        result = self.run_with_legacy_encoding("--doctor")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertNotIn("Traceback", result.stderr)
+        self.assertEqual(json.loads(result.stdout)["status"], "checked")
+
+    def test_child_tool_keeps_utf8_json_on_a_legacy_code_page(self) -> None:
+        """Direct CLI use must not traceback where the message is non-ASCII."""
+        self.codex.mkdir()
+        (self.codex / PROFILE).write_text("unmanaged\n", encoding="utf-8")
+        result = subprocess.run(
+            [sys.executable, str(self.repo / "tools" / "manage_prompt.py"), "doctor",
+             "--codex-dir", str(self.codex), "--json"],
+            cwd=self.repo,
+            env=dict(os.environ, PYTHONIOENCODING="ascii", PYTHONUTF8="0"),
+            capture_output=True, text=True, encoding="utf-8", timeout=30, check=False,
+        )
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertNotIn("Traceback", result.stderr)
+        self.assertIn("提示词", json.loads(result.stdout)["error"])
+
     def test_default_installs_both_and_respects_codex_home(self) -> None:
         result, output = self.run_cli(explicit_dir=False)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
