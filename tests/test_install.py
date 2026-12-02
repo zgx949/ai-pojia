@@ -203,6 +203,24 @@ class CombinedInstallerTest(unittest.TestCase):
         self.assertEqual(snapshot(self.root), before)
 
 
+    def test_uninstall_without_any_installation_reports_no_changes(self) -> None:
+        """A no-op uninstall must not claim it closed or removed anything."""
+        result, output = self.run_cli("--uninstall")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(output["status"], "unchanged")
+        self.assertEqual(output["changed_components"], [])
+        self.assertIn("没有需要卸载的组件", output["message"])
+        self.assertNotIn("已卸载", output["message"])
+
+    def test_uninstall_reports_only_the_component_it_changed(self) -> None:
+        self.write_config()
+        self.install()
+        shutil.rmtree(self.codex / "skills")
+        result, output = self.run_cli("--uninstall")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(output["changed_components"], ["prompt"])
+        self.assertIn("Skill 未安装", output["message"])
+
     def test_uninstall_without_backup_dir_removes_both_components(self) -> None:
         """A combined uninstall must not stop halfway after the backup dir was cleaned."""
         self.install()
