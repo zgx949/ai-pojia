@@ -136,8 +136,16 @@ def execute(action: str, codex_dir: Path, dry_run: bool = False) -> tuple[dict[s
     if dry_run:
         output.update(status="dry_run", message="仅预览，未写入。")
     elif action == "uninstall":
-        output.update(status="removed" if output["changed_components"] else "unchanged",
-                      message="提示词已关闭，Skill 已卸载。")
+        changed = set(output["changed_components"])
+        if not changed:
+            message = "没有需要卸载的组件：提示词未启用，Skill 未安装。"
+        elif changed == {"prompt"}:
+            message = "提示词已关闭；Skill 未安装或无需卸载。"
+        elif changed == {"skill"}:
+            message = "Skill 已卸载；提示词未启用。"
+        else:
+            message = "提示词已关闭，Skill 已卸载。"
+        output.update(status="removed" if changed else "unchanged", message=message)
     else:
         statuses = {data["status"] for data in output["components"].values()}
         output.update(status="unchanged" if statuses == {"unchanged"} else "updated" if "updated" in statuses else "installed",
