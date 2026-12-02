@@ -252,6 +252,24 @@ def managed_state_for_uninstall(root: Path, state: Dict[str, Any]) -> Tuple[Opti
     return config, profile
 
 
+def recoverable_without_state(root: Path, config: Optional[bytes], profile: Optional[bytes]) -> bool:
+    """True when on-disk evidence alone proves this is our own installation.
+
+    Only used when the state file is gone. The config must point at exactly this
+    installation's managed profile, and that profile must be byte-identical to
+    the packaged prompt. Nothing then needs to be preserved, so recovery cannot
+    lose content; any other combination keeps the unmanaged refusal.
+    """
+    if config is None or profile is None:
+        return False
+    try:
+        if current_field(config.decode("utf-8")) != managed_line(root):
+            return False
+        return digest(profile) == digest(source_bytes())
+    except (PromptError, UnicodeError, ValueError):
+        return False
+
+
 @contextmanager
 def locked(root: Path):
     root.mkdir(parents=True, exist_ok=True)
@@ -326,6 +344,8 @@ def install(root: Path, dry_run: bool = False) -> Dict[str, Any]:
         if digest(source) == state["prompt_sha256"]:
             return dict(result("install", root), status="unchanged", source_sha256=digest(source))
     elif before[PROFILE] is not None:
+        if recoverable_without_state(root, before["config.toml"], before[PROFILE]):
+            raise PromptError("安装状态文件丢失但受管提示词仍在；请先运行卸载回收，再重新安装")
         raise PromptError("同名提示词不受本安装器管理，未覆盖")
     directory(root / BACKUPS, absent_ok=True)
     if dry_run:
@@ -358,9 +378,20 @@ def uninstall(root: Path, dry_run: bool = False) -> Dict[str, Any]:
     before = snapshot(root)
     state = read_state(root)
     if not state:
-        if before[PROFILE] is not None:
+        if before[PROFILE] is None:
+            return dict(result("uninstall", root), status="missing")
+        if not recoverable_without_state(root, before["config.toml"], before[PROFILE]):
             raise PromptError("存在未受管的同名提示词，未删除")
-        return dict(result("uninstall", root), status="missing")
+        if dry_run:
+            return dict(result("uninstall", root), status="dry_run", recovered=True)
+        with locked(root):
+            if snapshot(root) != before:
+                raise PromptError("操作期间文件发生变化，未写入")
+            saved = backup(root, before)
+            restored = replace_field(before["config.toml"].decode("utf-8"), None).encode("utf-8")
+            apply_transaction(root, before, {"config.toml": restored, PROFILE: None, STATE: None})
+        return dict(result("uninstall", root), status="removed", recovered=True,
+                    backup=str(root / BACKUPS / saved))
     config, _profile = managed_state_for_uninstall(root, state)
     if config is None:
         restored = None
@@ -395,7 +426,12 @@ def doctor(root: Path) -> Dict[str, Any]:
     status.update(source_sha256=digest(source), source=str(SOURCE), python=sys.version.split()[0],
                   verification="configuration-only")
     if not state:
-        if read_regular(root / PROFILE) is not None:
+        profile = read_regular(root / PROFILE)
+        if profile is not None:
+            if recoverable_without_state(root, read_regular(root / "config.toml"), profile):
+                status.update(status="modified", configured=False, recoverable=True,
+                              error="安装状态文件丢失；运行卸载可回收受管提示词与指令字段")
+                return status
             raise PromptError("存在未受管的同名提示词")
         status.update(status="missing", configured=False)
         return status
