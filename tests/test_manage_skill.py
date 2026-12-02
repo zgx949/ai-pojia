@@ -168,10 +168,49 @@ class ManageSkillCLITest(unittest.TestCase):
         (self.target / "my-notes.txt").write_text("Keep my notes.\n", encoding="utf-8")
         self.assert_modification_is_preserved()
 
-    def test_missing_installed_file_blocks_update_and_uninstall(self) -> None:
+    def test_install_repairs_a_missing_payload_file(self) -> None:
+        """A deleted file costs nothing to restore, so install repairs it instead of refusing."""
+        self.install()
+        deleted = self.target / "references/workflow.md"
+        deleted.unlink()
+        result = self.run_cli("install")
+        self.assert_success(result)
+        output = json.loads(result.stdout)
+        self.assertEqual(output["status"], "updated")
+        self.assertEqual(output["missing_files"], ["references/workflow.md"])
+        self.assertEqual(deleted.read_bytes(), self.payload["references/workflow.md"])
+
+    def test_uninstall_archives_an_installation_with_missing_files(self) -> None:
+        """A single deleted file used to block both install and uninstall, leaving no way out."""
         self.install()
         (self.target / "references/workflow.md").unlink()
-        self.assert_modification_is_preserved()
+        self.assert_success(self.run_cli("uninstall"))
+        self.assertFalse(self.target.exists())
+        archives = self.archives()
+        self.assertEqual(len(archives), 1)
+        self.assertFalse((archives[0] / "references/workflow.md").exists())
+
+    def test_missing_file_does_not_mask_an_edited_file(self) -> None:
+        """Repairing missing files must not become a route to overwriting local edits."""
+        self.install()
+        (self.target / "references/workflow.md").unlink()
+        (self.target / "SKILL.md").write_text("My local edits.\n", encoding="utf-8")
+        before = snapshot(self.root)
+        for command in ("install", "uninstall"):
+            with self.subTest(command=command):
+                result = self.run_cli(command)
+                self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertEqual(snapshot(self.root), before)
+
+    def test_doctor_reports_missing_files_as_repairable(self) -> None:
+        self.install()
+        (self.target / "references/workflow.md").unlink()
+        result = self.run_cli("doctor")
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        output = json.loads(result.stdout)
+        self.assertEqual(output["status"], "modified")
+        self.assertEqual(output["missing_files"], ["references/workflow.md"])
+        self.assertIn("rerun install", output["message"])
 
     def test_unmanaged_destination_is_not_overwritten_or_removed(self) -> None:
         self.target.mkdir(parents=True)

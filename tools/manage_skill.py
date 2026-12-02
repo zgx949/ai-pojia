@@ -145,15 +145,28 @@ def load_state(target: Path) -> Dict[str, Any]:
     return state
 
 
-def verify_owned(target: Path) -> Tuple[Dict[str, Any], Dict[str, str]]:
+def verify_owned(target: Path, *, allow_missing: bool = False) -> Tuple[Dict[str, Any], Dict[str, str]]:
+    """Reconcile the installed tree with its manifest.
+
+    Missing files can be restored from the packaged source, so callers that are
+    about to rewrite or archive the tree may pass allow_missing=True. Added and
+    edited files are never tolerated: both would lose user content.
+    """
     checked_directory(target)
     state = load_state(target)
     current = inventory(target, installed=True)
-    if current != state["files"]:
-        changed = sorted(name for name in set(current) | set(state["files"])
-                         if current.get(name) != state["files"].get(name))
-        raise InstallError("安装目录有新增、缺失或修改文件，已保留 / modified installation: {}".format(", ".join(changed)))
+    expected = state["files"]
+    missing = sorted(set(expected) - set(current))
+    edited = sorted(name for name in expected if name in current and current[name] != expected[name])
+    added = sorted(set(current) - set(expected))
+    if edited or added or (missing and not allow_missing):
+        raise InstallError("安装目录有新增、缺失或修改文件，已保留 / modified installation: {}".format(
+            ", ".join(sorted(edited + added + missing))))
     return state, current
+
+
+def missing_payload(state: Dict[str, Any], current: Dict[str, str]) -> list:
+    return sorted(set(state["files"]) - set(current))
 
 
 def backup_destination(skills_dir: Path) -> Path:
@@ -177,8 +190,10 @@ def install(skills_dir: Path, dry_run: bool) -> Dict[str, Any]:
         raise InstallError("拒绝符号链接安装目标 / symlink target: {}".format(target))
     result = base_result("install", skills_dir)
     exists = target.exists()
+    missing: list = []
     if exists:
-        _, current = verify_owned(target)
+        state, current = verify_owned(target, allow_missing=True)
+        missing = missing_payload(state, current)
         if current == source_files:
             result.update(status="unchanged", message="已安装相同内容 / already installed")
             return result
@@ -186,6 +201,8 @@ def install(skills_dir: Path, dry_run: bool) -> Dict[str, Any]:
     if dry_run:
         result.update(status="dry_run", planned_status="updated" if exists else "installed",
                       files=len(source_files), message="仅预览，未写入 / no files written")
+        if missing:
+            result["missing_files"] = missing
         return result
 
     skills_dir.mkdir(parents=True, exist_ok=True)
@@ -207,7 +224,7 @@ def install(skills_dir: Path, dry_run: bool) -> Dict[str, Any]:
                  "source": "skills/ai-pojia"}
         atomic_write_text(staging / STATE_NAME, json.dumps(state, ensure_ascii=False, indent=2) + "\n")
         if exists:
-            verify_owned(target)
+            verify_owned(target, allow_missing=True)
             backup = backup_destination(skills_dir)
             os.replace(target, backup)
         elif target.exists() or target.is_symlink():
@@ -219,7 +236,10 @@ def install(skills_dir: Path, dry_run: bool) -> Dict[str, Any]:
                 os.replace(backup, target)
             raise
         result.update(status="updated" if exists else "installed", files=len(source_files),
-                      message="安装完成，请开启新会话 / installed; start a new session")
+                      message=("修复缺失文件并更新 / repaired missing files" if missing
+                               else "安装完成，请开启新会话 / installed; start a new session"))
+        if missing:
+            result["missing_files"] = missing
         if backup is not None:
             result["backup"] = str(backup)
         return result
@@ -237,15 +257,22 @@ def uninstall(skills_dir: Path, dry_run: bool) -> Dict[str, Any]:
     if not target.exists():
         result.update(status="missing", message="未安装，无需卸载 / not installed")
         return result
-    verify_owned(target)
+    state, current = verify_owned(target, allow_missing=True)
+    missing = missing_payload(state, current)
     checked_directory(skills_dir / BACKUPS_NAME, missing_ok=True)
     if dry_run:
         result.update(status="dry_run", planned_status="removed", message="仅预览，未写入 / no files written")
+        if missing:
+            result["missing_files"] = missing
         return result
     backup = backup_destination(skills_dir)
-    verify_owned(target)
+    verify_owned(target, allow_missing=True)
     os.replace(target, backup)
-    result.update(status="removed", backup=str(backup), message="已卸载并归档 / uninstalled and archived")
+    result.update(status="removed", backup=str(backup),
+                  message=("已卸载并归档（缺少的文件未能归档） / uninstalled; some files were already missing"
+                           if missing else "已卸载并归档 / uninstalled and archived"))
+    if missing:
+        result["missing_files"] = missing
     return result
 
 
@@ -261,9 +288,14 @@ def doctor(skills_dir: Path) -> Dict[str, Any]:
         result.update(status="missing", message="源文件有效，Skill 尚未安装 / source valid; not installed")
         return result
     try:
-        _, current = verify_owned(target)
+        state, current = verify_owned(target, allow_missing=True)
     except InstallError as error:
         result.update(status="modified", message=str(error))
+        return result
+    missing = missing_payload(state, current)
+    if missing:
+        result.update(status="modified", missing_files=missing,
+                      message="安装目录缺少文件，重新运行安装即可修复 / missing files; rerun install to repair")
         return result
     result.update(status="installed", update_available=current != source_files,
                   message="安装完整 / installation intact")
