@@ -36,6 +36,18 @@ ASSIGNMENT = re.compile(r'''^\s*(?:model_instructions_file|"model_instructions_f
 VALUE = re.compile(r'''(?:"(?:[^"\\\r\n]|\\[^\r\n])*"|'[^'\r\n]*')\s*(?:\#.*)?$''')
 DIGEST = re.compile(r"[a-f0-9]{64}\Z")
 BACKUP_NAME = re.compile(r"[0-9]{8}T[0-9]{12}Z-[a-f0-9]{12}\Z")
+STATUS_MESSAGES = {
+    "installed": "已加载，请重启 Codex 或新开会话。",
+    "updated": "已更新，请重启 Codex 或新开会话。",
+    "unchanged": "已是当前版本，无需更新。",
+    "dry_run": "仅预览，未写入。",
+    "removed": "已关闭，原指令字段已恢复。",
+    "missing": "未启用或未安装。",
+}
+DOCTOR_MESSAGES = {
+    "installed": "已加载，配置指向受管提示词。",
+    "missing": "未安装。",
+}
 
 
 class PromptError(Exception):
@@ -423,6 +435,17 @@ def parser() -> argparse.ArgumentParser:
     return cli
 
 
+def add_message(output: Dict[str, Any], action: str) -> Dict[str, Any]:
+    """Attach a human-readable message without changing the status semantics."""
+    if output.get("message") or output.get("error"):
+        return output
+    messages = DOCTOR_MESSAGES if action == "doctor" else STATUS_MESSAGES
+    message = messages.get(output.get("status", ""))
+    if message:
+        output["message"] = message
+    return output
+
+
 def main(argv: Optional[list] = None) -> int:
     args = parser().parse_args(argv)
     root = Path(args.codex_dir).expanduser().absolute()
@@ -437,10 +460,11 @@ def main(argv: Optional[list] = None) -> int:
     except (PromptError, OSError, UnicodeError, ValueError) as error:
         output = dict(result(args.command, root), status="error", error=str(error))
         code = 1
+    output = add_message(output, args.command)
     if args.json:
         print(json.dumps(output, ensure_ascii=False, sort_keys=True))
     else:
-        print("{}: {}".format(output["status"], output.get("error", "")))
+        print("{}: {}".format(output["status"], output.get("error") or output.get("message", "")))
         print("Profile: {}".format(output["profile"]))
         if output.get("update_available"):
             print("Update available: rerun the installer to refresh the instruction profile.")
