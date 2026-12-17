@@ -58,7 +58,7 @@ def build(output_dir: Path) -> dict[str, object]:
         temporary.unlink(missing_ok=True)
     digest = hashlib.sha256(archive.read_bytes()).hexdigest()
     checksum = archive.with_suffix(archive.suffix + ".sha256")
-    checksum.write_text(f"{digest}  {archive.name}\n", encoding="utf-8")
+    checksum.write_bytes(f"{digest}  {archive.name}\n".encode("utf-8"))
     return {"archive": str(archive.resolve()), "sha256": digest, "files": len(files)}
 
 
