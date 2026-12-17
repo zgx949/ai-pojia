@@ -89,11 +89,15 @@ def safe_relative_path(value: object) -> bool:
     return bool(path.parts) and value != STATE_NAME
 
 
+def walk_error(error: OSError) -> None:
+    raise InstallError("无法读取目录 / unreadable directory: {}".format(error.filename or error))
+
+
 def inventory(root: Path, *, installed: bool = False) -> Dict[str, str]:
     """Hash regular payload files and reject links, special files and empty payloads."""
     checked_directory(root)
     files: Dict[str, str] = {}
-    for directory, dirnames, filenames in os.walk(str(root), followlinks=False):
+    for directory, dirnames, filenames in os.walk(str(root), followlinks=False, onerror=walk_error):
         directory_path = Path(directory)
         for name in sorted(dirnames + filenames):
             entry = directory_path / name

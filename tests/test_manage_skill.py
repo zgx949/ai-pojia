@@ -112,6 +112,15 @@ class ManageSkillCLITest(unittest.TestCase):
         except (OSError, NotImplementedError) as error:
             self.skipTest(f"Symlinks are unavailable: {error}")
 
+    def make_unreadable(self, path: Path) -> None:
+        path.chmod(0)
+        self.addCleanup(path.chmod, 0o700)
+        try:
+            list(path.iterdir())
+        except PermissionError:
+            return
+        self.skipTest("Directory permissions are not enforced in this environment")
+
     def test_install_dry_run_does_not_create_destination_or_state(self) -> None:
         before = snapshot(self.root)
         self.assert_success(self.run_cli("install", "--dry-run"))
@@ -261,6 +270,30 @@ class ManageSkillCLITest(unittest.TestCase):
         self.assert_success(self.run_cli("doctor"))
         self.assertEqual(snapshot(self.root), before)
 
+
+    def test_unreadable_source_directory_is_rejected_without_writing(self) -> None:
+        hidden = self.source / "hidden"
+        hidden.mkdir()
+        (hidden / "notes.md").write_text("Not readable.\n", encoding="utf-8")
+        self.make_unreadable(hidden)
+        before = snapshot(self.root)
+        result = self.run_cli("install")
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(snapshot(self.root), before)
+        self.assertFalse(self.skills_dir.exists())
+
+    def test_unreadable_installed_directory_blocks_update_and_uninstall(self) -> None:
+        self.install()
+        private = self.target / "private"
+        private.mkdir()
+        (private / "notes.md").write_text("Keep my notes.\n", encoding="utf-8")
+        self.make_unreadable(private)
+        self.assert_modification_is_preserved()
+        before = snapshot(self.root)
+        result = self.run_cli("doctor")
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(json.loads(result.stdout)["status"], "modified")
+        self.assertEqual(snapshot(self.root), before)
 
     def test_doctor_human_output_reports_available_update(self) -> None:
         self.install()
