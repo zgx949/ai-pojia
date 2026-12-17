@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -224,6 +225,26 @@ class CombinedInstallerTest(unittest.TestCase):
         self.assertFalse(self.profile.exists())
         self.assertFalse(self.skill.exists())
 
+
+    def test_recovery_command_quoting_matches_platform(self) -> None:
+        """Windows shells need double-quoted paths, not POSIX single quotes."""
+        spec = importlib.util.spec_from_file_location("ai_pojia_install", self.script)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        argv = [
+            "C:\\Program Files\\Python313\\python.exe",
+            "C:\\Users\\A B\\ai-pojia\\install.py",
+            "--doctor",
+            "--codex-dir",
+            "C:\\Users\\A B\\My Codex",
+        ]
+        windows = module.format_command(argv, "nt")
+        self.assertEqual(windows, subprocess.list2cmdline(argv))
+        self.assertNotIn("'", windows)
+        self.assertIn('"C:\\Program Files\\Python313\\python.exe"', windows)
+        self.assertIn('"C:\\Users\\A B\\My Codex"', windows)
+        posix = module.format_command(["/usr/bin/python3", "install.py", "--codex-dir", "/tmp/a b"], "posix")
+        self.assertEqual(posix, "/usr/bin/python3 install.py --codex-dir '/tmp/a b'")
 
     def test_doctor_human_output_surfaces_available_updates(self) -> None:
         self.write_config()

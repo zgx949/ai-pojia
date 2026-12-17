@@ -52,6 +52,13 @@ def invoke(component: str, action: str, codex_dir: Path, *, dry_run: bool = Fals
     return output, completed.returncode == 0 and output["status"] in valid
 
 
+def format_command(argv: list[str], platform_name: str = os.name) -> str:
+    """Quote a printed recovery command for the platform shell the user will run it in."""
+    if platform_name == "nt":
+        return subprocess.list2cmdline(argv)
+    return shlex.join(argv)
+
+
 def recovery_actions(codex_dir: Path, action: str) -> list[dict[str, Any]]:
     base = [sys.executable, str(ROOT / "install.py")]
     return [
@@ -177,7 +184,7 @@ def main(argv: Optional[list[str]] = None) -> int:
         if code:
             for recovery in output.get("recovery_commands", []):
                 print(recovery["description"] + "：")
-                print(shlex.join(recovery["argv"]))
+                print(format_command(recovery["argv"]))
     return code
 
 
