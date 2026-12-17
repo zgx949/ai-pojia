@@ -339,6 +339,45 @@ class ManagePromptCLITest(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual(snapshot(self.root), before)
 
+    def test_unicode_line_separators_inside_strings_are_not_split(self) -> None:
+        """TOML strings may contain U+2028/U+2029/U+0085; only LF/CRLF end lines."""
+        notes = "first\u2028second\u2029third\u0085fourth"
+        original = 'notes = "{}"\n'.format(notes) + PROVIDER_CONFIG
+        if tomllib is not None:
+            self.assertEqual(tomllib.loads(original)["notes"], notes)
+        self.write_config(original)
+        self.install()
+        self.assert_active_target()
+        if tomllib is not None:
+            self.assertEqual(tomllib.loads(self.config.read_text(encoding="utf-8"))["notes"], notes)
+        self.assert_success(self.run_cli("uninstall"))
+        self.assertEqual(self.config.read_text(encoding="utf-8"), original)
+
+    def test_unicode_line_separator_in_comment_does_not_start_a_table(self) -> None:
+        """A table header after U+2028 inside a comment must stay comment text."""
+        original = (
+            "# keep note\u2028[table]\n"
+            'model = "fixture"\n'
+            'model_instructions_file = "old.md"\n'
+            "\n[real]\n"
+            "k = 1\n"
+        )
+        if tomllib is not None:
+            parsed = tomllib.loads(original)
+            self.assertEqual(parsed["model"], "fixture")
+            self.assertNotIn("table", parsed)
+        self.write_config(original)
+        self.install()
+        self.assert_active_target()
+        text = self.config.read_text(encoding="utf-8")
+        if tomllib is not None:
+            edited = tomllib.loads(text)
+            self.assertEqual(edited["model"], "fixture")
+            self.assertEqual(edited["real"], {"k": 1})
+            self.assertNotIn("table", edited)
+        self.assert_success(self.run_cli("uninstall"))
+        self.assertEqual(self.config.read_text(encoding="utf-8"), original)
+
 
     def test_uninstall_without_backup_dir_succeeds_for_fresh_install(self) -> None:
         """A fresh install has no baseline config: a missing backup dir must not block removal."""
