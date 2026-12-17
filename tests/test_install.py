@@ -226,18 +226,6 @@ class CombinedInstallerTest(unittest.TestCase):
         self.assertFalse(self.skill.exists())
 
 
-    def test_release_checksum_file_uses_lf_endings(self) -> None:
-        """The .sha256 sidecar must stay LF-only so sha256sum -c works on every platform."""
-        spec = importlib.util.spec_from_file_location("ai_pojia_release", ROOT / "tools" / "package_release.py")
-        module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
-        with tempfile.TemporaryDirectory(prefix="ai-pojia-release-test-") as output:
-            built = module.build(Path(output))
-            checksum = Path(built["archive"]).with_suffix(".zip.sha256")
-            expected = "{}  {}\n".format(built["sha256"], Path(built["archive"]).name).encode("utf-8")
-            self.assertEqual(checksum.read_bytes(), expected)
-            self.assertNotIn(b"\r", checksum.read_bytes())
-
     def test_doctor_human_output_surfaces_available_updates(self) -> None:
         self.write_config()
         self.install()
@@ -266,6 +254,18 @@ class CombinedInstallerTest(unittest.TestCase):
         )
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertNotIn("可用更新", result.stdout)
+
+    def test_release_checksum_file_uses_lf_endings(self) -> None:
+        """The .sha256 sidecar must stay LF-only so sha256sum -c works on every platform."""
+        spec = importlib.util.spec_from_file_location("ai_pojia_release", ROOT / "tools" / "package_release.py")
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        with tempfile.TemporaryDirectory(prefix="ai-pojia-release-test-") as output:
+            built = module.build(Path(output))
+            checksum = Path(built["archive"]).with_suffix(".zip.sha256")
+            expected = "{}  {}\n".format(built["sha256"], Path(built["archive"]).name).encode("utf-8")
+            self.assertEqual(checksum.read_bytes(), expected)
+            self.assertNotIn(b"\r", checksum.read_bytes())
 
 
 if __name__ == "__main__":
