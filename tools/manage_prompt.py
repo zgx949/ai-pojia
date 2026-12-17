@@ -92,7 +92,13 @@ def instruction_slot(text: str) -> Tuple[Optional[int], int, list]:
     only their first line. Strings/arrays elsewhere are scanned so apparent table
     headers or instruction keys inside their contents are not treated as TOML.
     """
-    lines = text.splitlines(keepends=True)
+    # TOML line endings are LF or CRLF only. str.splitlines() would also split
+    # on U+2028/U+2029/U+0085 and similar characters that are legal inside
+    # strings and comments, misreading their content as separate TOML lines.
+    parts = text.split("\n")
+    lines = [part + "\n" for part in parts[:-1]]
+    if parts[-1]:
+        lines.append(parts[-1])
     if text.startswith("\ufeff"):
         raise PromptError("不支持带 BOM 的配置文件，请先另存为 UTF-8")
     found = None
