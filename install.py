@@ -86,7 +86,7 @@ def execute(action: str, codex_dir: Path, dry_run: bool = False) -> tuple[dict[s
             output["components"][component] = data
             okay = okay and success
         output["source_hashes"] = {"prompt_sha256": output["components"]["prompt"].get("source_sha256")}
-        if output["components"]["skill"].get("exit_code") == 0:
+        if output["components"]["skill"].get("status") != "error":
             try:
                 output["source_hashes"]["skill_files_sha256"] = skill_source_hashes()
             except OSError:
