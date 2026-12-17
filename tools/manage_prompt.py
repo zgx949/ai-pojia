@@ -181,6 +181,37 @@ def managed_line(root: Path) -> str:
     return "model_instructions_file = " + json.dumps(str(root / PROFILE), ensure_ascii=False)
 
 
+def managed_line_matches_root(line: object, root: Path) -> bool:
+    """Accept the exact managed line or another spelling of the same directory.
+
+    The recorded line keeps the path spelling used at install time. The same
+    directory can be reached through a symlinked ancestor, ``..`` segments or
+    case differences (Windows), so aliases are compared by file identity
+    instead of string equality. A line pointing at any other directory is
+    still rejected.
+    """
+    if not isinstance(line, str):
+        return False
+    if line == managed_line(root):
+        return True
+    prefix = "model_instructions_file = "
+    if not line.startswith(prefix):
+        return False
+    try:
+        value = json.loads(line[len(prefix):])
+    except ValueError:
+        return False
+    if not isinstance(value, str) or not value:
+        return False
+    stored = Path(value)
+    if not stored.is_absolute() or stored.name != PROFILE:
+        return False
+    try:
+        return os.path.samefile(stored.parent, root)
+    except (OSError, ValueError):
+        return False
+
+
 def read_state(root: Path) -> Optional[Dict[str, Any]]:
     raw = read_regular(root / STATE)
     if raw is None:
@@ -196,7 +227,7 @@ def read_state(root: Path) -> Optional[Dict[str, Any]]:
         raise PromptError("提示词管理状态结构无效")
     if type(value["schema_version"]) is not int or value["schema_version"] != 1 or value["profile"] != PROFILE:
         raise PromptError("提示词管理状态版本或身份无效")
-    if type(value["config_before_existed"]) is not bool or value["managed_line"] != managed_line(root):
+    if type(value["config_before_existed"]) is not bool or not managed_line_matches_root(value["managed_line"], root):
         raise PromptError("提示词管理路径或状态无效")
     for key in ("config_before_sha256", "clean_config_sha256", "prompt_sha256"):
         if not isinstance(value[key], str) or not DIGEST.fullmatch(value[key]):
@@ -334,7 +365,9 @@ def install(root: Path, dry_run: bool = False) -> Dict[str, Any]:
         if snapshot(root) != before:
             raise PromptError("操作期间文件发生变化，未写入")
         saved = backup(root, before)
-        line = managed_line(root)
+        # Keep the stored spelling for an existing installation so an alias
+        # invocation does not rewrite config.toml or invalidate clean_config_sha256.
+        line = state["managed_line"] if state else managed_line(root)
         new_config = replace_field(config, line).encode("utf-8")
         new_state = dict(state) if state else {
             "schema_version": 1, "profile": PROFILE, "original_field": previous,
@@ -425,7 +458,7 @@ def parser() -> argparse.ArgumentParser:
 
 def main(argv: Optional[list] = None) -> int:
     args = parser().parse_args(argv)
-    root = Path(args.codex_dir).expanduser().absolute()
+    root = Path(os.path.abspath(str(Path(args.codex_dir).expanduser())))
     try:
         if args.command == "install":
             output = install(root, args.dry_run)
