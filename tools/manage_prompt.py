@@ -34,8 +34,10 @@ BACKUPS = ".ai-pojia-prompt-backups"
 LOCK = ".ai-pojia-prompt.lock"
 ASSIGNMENT = re.compile(r'''^\s*(?:model_instructions_file|"model_instructions_file"|'model_instructions_file')\s*=\s*(.*)$''')
 VALUE = re.compile(r'''(?:"(?:[^"\\\r\n]|\\[^\r\n])*"|'[^'\r\n]*')\s*(?:\#.*)?$''')
+ESCAPED_KEY = re.compile(r'^\s*"((?:[^"\\\n]|\\.)*)"\s*([.=])')
 DIGEST = re.compile(r"[a-f0-9]{64}\Z")
 BACKUP_NAME = re.compile(r"[0-9]{8}T[0-9]{12}Z-[a-f0-9]{12}\Z")
+BASIC_ESCAPES = {"b": "\b", "t": "\t", "n": "\n", "f": "\f", "r": "\r", '"': '"', "\\": "\\"}
 
 
 class PromptError(Exception):
@@ -85,6 +87,38 @@ def atomic_write_bytes(path: Path, data: bytes) -> None:
         temporary.unlink(missing_ok=True)
 
 
+def decode_basic_key(text: str) -> str:
+    """Decode TOML basic-string escapes so escaped keys cannot alias the managed field."""
+    characters = []
+    index = 0
+    while index < len(text):
+        character = text[index]
+        if character != "\\":
+            characters.append(character)
+            index += 1
+            continue
+        index += 1
+        if index >= len(text):
+            raise PromptError("配置包含无效的转义键名，未修改配置")
+        escape = text[index]
+        if escape in BASIC_ESCAPES:
+            characters.append(BASIC_ESCAPES[escape])
+            index += 1
+            continue
+        if escape not in ("u", "U"):
+            raise PromptError("配置包含无效的转义键名，未修改配置")
+        width = 4 if escape == "u" else 8
+        digits = text[index + 1:index + 1 + width]
+        if len(digits) != width or any(digit not in "0123456789abcdefABCDEF" for digit in digits):
+            raise PromptError("配置包含无效的转义键名，未修改配置")
+        value = int(digits, 16)
+        if value > 0x10FFFF or 0xD800 <= value <= 0xDFFF:
+            raise PromptError("配置包含无效的转义键名，未修改配置")
+        characters.append(chr(value))
+        index += 1 + width
+    return "".join(characters)
+
+
 def instruction_slot(text: str) -> Tuple[Optional[int], int, list]:
     """Find an unambiguous root instruction field while tracking multiline values.
 
@@ -117,9 +151,15 @@ def instruction_slot(text: str) -> Tuple[Optional[int], int, list]:
                 found = number
             elif re.match(r'''^\s*(?:model_instructions_file|"model_instructions_file"|'model_instructions_file')\s*\.''', line):
                 raise PromptError("不支持以点号展开的 model_instructions_file，未修改配置")
-            # Escaped quoted keys could alias the managed field. Do not guess.
-            if re.match(r'^\s*"[^"\n]*\\[^"\n]*"\s*=', line):
-                raise PromptError("不支持转义的顶层键名，未修改配置")
+            # Escaped quoted keys could alias the managed field. Decode them so
+            # unrelated keys stay usable while aliases are still rejected.
+            escaped = ESCAPED_KEY.match(line)
+            if escaped:
+                raw, separator = escaped.group(1), escaped.group(2)
+                if "\\" in raw and decode_basic_key(raw) == "model_instructions_file":
+                    if separator == ".":
+                        raise PromptError("不支持以点号展开的 model_instructions_file，未修改配置")
+                    raise PromptError("不支持转义的顶层键名，未修改配置")
         index = 0
         while index < len(line):
             char = line[index]
