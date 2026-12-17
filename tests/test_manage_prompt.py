@@ -422,6 +422,43 @@ class ManagePromptCLITest(unittest.TestCase):
         self.assertEqual(snapshot(self.root), before)
 
 
+    def test_escaped_key_aliasing_managed_field_is_rejected(self) -> None:
+        original = '"\\u006dodel_instructions_file" = "old.md"\nmodel = "fixture"\n'
+        self.write_config(original)
+        before = snapshot(self.root)
+        result = self.run_cli("install")
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(snapshot(self.root), before)
+
+    def test_escaped_dotted_key_aliasing_managed_field_is_rejected(self) -> None:
+        """An escaped dotted alias must not slip through and make the config invalid TOML."""
+        original = '"\\u006dodel_instructions_file".foo = 1\nmodel = "fixture"\n'
+        self.write_config(original)
+        before = snapshot(self.root)
+        result = self.run_cli("install")
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(snapshot(self.root), before)
+
+    def test_unrelated_escaped_root_keys_are_preserved(self) -> None:
+        original = (
+            '"\\u4e2d\\u6587" = "x"\n'
+            '"a\\\\b" = 2\n'
+            '"a\\"b".c = 3\n'
+            'model = "fixture"\n'
+        )
+        self.write_config(original)
+        self.install()
+        self.assert_active_target()
+        text = self.config.read_text(encoding="utf-8")
+        if tomllib is not None:
+            parsed = tomllib.loads(text)
+            self.assertEqual(parsed["中文"], "x")
+            self.assertEqual(parsed["a\\b"], 2)
+            self.assertEqual(parsed["a\"b"]["c"], 3)
+            self.assertEqual(parsed["model"], "fixture")
+        self.assert_success(self.run_cli("uninstall"))
+        self.assertEqual(self.config.read_text(encoding="utf-8"), original)
+
     def test_doctor_human_output_reports_available_update(self) -> None:
         self.install()
         self.source.write_text(FIXTURE_PROMPT + "New version.\n", encoding="utf-8")
