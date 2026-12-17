@@ -127,11 +127,24 @@ def instruction_slot(text: str) -> Tuple[Optional[int], int, list]:
                 if quote == '"' and char == "\\":
                     index += 2
                     continue
-                token = quote * (3 if triple else 1)
-                if line.startswith(token, index):
-                    index += len(token)
-                    quote, triple = None, False
+                if triple:
+                    if char != quote:
+                        index += 1
+                        continue
+                    # TOML allows one or two quotes immediately before the
+                    # closing delimiter: """a"""" is a" and """a""""" is a"".
+                    end = index
+                    while end < len(line) and line[end] == quote:
+                        end += 1
+                    run = end - index
+                    if run >= 3:
+                        if run > 5:
+                            raise PromptError("配置含无效的多行字符串，未修改配置")
+                        quote, triple = None, False
+                    index = end
                     continue
+                if char == quote:
+                    quote = None
                 index += 1
                 continue
             if char == "#":
