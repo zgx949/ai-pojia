@@ -198,6 +198,38 @@ class ManagePromptCLITest(unittest.TestCase):
         self.assert_success(self.run_cli("uninstall"))
         self.assertEqual(self.config.read_text(encoding="utf-8"), original)
 
+    def test_multiline_string_ending_with_quotes_keeps_field_detection(self) -> None:
+        """TOML allows one or two quotes right before a multiline closing delimiter."""
+        original = (
+            'notes = """Always end replies with "OK""""\n'
+            'double = """two quotes: """""\n'
+            'literal = \'\'\'ends with a quote: \'\'\'\'\n'
+            + PROVIDER_CONFIG
+        )
+        if tomllib is not None:
+            parsed = tomllib.loads(original)
+            self.assertEqual(parsed["notes"], 'Always end replies with "OK"')
+            self.assertEqual(parsed["double"], 'two quotes: ""')
+            self.assertEqual(parsed["literal"], "ends with a quote: '")
+        self.write_config(original)
+        self.install()
+        self.assert_active_target()
+        text = self.config.read_text(encoding="utf-8")
+        if tomllib is not None:
+            edited = tomllib.loads(text)
+            self.assertEqual(edited["notes"], 'Always end replies with "OK"')
+            self.assertEqual(edited["double"], 'two quotes: ""')
+            self.assertEqual(edited["literal"], "ends with a quote: '")
+        self.assert_success(self.run_cli("uninstall"))
+        self.assertEqual(self.config.read_text(encoding="utf-8"), original)
+
+    def test_invalid_six_quote_multiline_ending_is_still_rejected(self) -> None:
+        self.write_config('notes = """a""""""\n' + PROVIDER_CONFIG)
+        before = snapshot(self.root)
+        result = self.run_cli("install")
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(snapshot(self.root), before)
+
     def test_repeated_install_is_idempotent(self) -> None:
         self.write_config(PROVIDER_CONFIG)
         self.install()
