@@ -225,6 +225,28 @@ class CombinedInstallerTest(unittest.TestCase):
         self.assertFalse(self.skill.exists())
 
 
+    def test_doctor_reports_skill_source_hashes_when_installation_is_modified(self) -> None:
+        """A modified installation is exactly when source hashes help diagnose it."""
+        self.install()
+        (self.skill / "SKILL.md").write_text("Locally edited Skill.\n", encoding="utf-8")
+        before = snapshot(self.root)
+        result, output = self.run_cli("--doctor")
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(output["components"]["skill"]["status"], "modified")
+        self.assertEqual(
+            output["source_hashes"]["skill_files_sha256"]["SKILL.md"],
+            hashlib.sha256((self.skill_source / "SKILL.md").read_bytes()).hexdigest(),
+        )
+        self.assertEqual(snapshot(self.root), before)
+
+    def test_doctor_omits_skill_source_hashes_when_source_is_invalid(self) -> None:
+        self.install()
+        (self.skill_source / "SKILL.md").unlink()
+        result, output = self.run_cli("--doctor")
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(output["components"]["skill"]["status"], "error")
+        self.assertNotIn("skill_files_sha256", output["source_hashes"])
+
     def test_doctor_human_output_surfaces_available_updates(self) -> None:
         self.write_config()
         self.install()
