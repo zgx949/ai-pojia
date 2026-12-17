@@ -255,5 +255,22 @@ class CombinedInstallerTest(unittest.TestCase):
         self.assertNotIn("可用更新", result.stdout)
 
 
+    def test_human_output_uses_messages_for_the_prompt_component(self) -> None:
+        result = subprocess.run(
+            [sys.executable, str(self.script), "--install", "--codex-dir", str(self.codex)],
+            cwd=self.repo, capture_output=True, text=True, timeout=30, check=False,
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("提示词：已加载，请重启 Codex 或新开会话。", result.stdout)
+        self.assertNotIn("提示词：installed", result.stdout)
+        doctor = subprocess.run(
+            [sys.executable, str(self.script), "--doctor", "--codex-dir", str(self.codex)],
+            cwd=self.repo, capture_output=True, text=True, timeout=30, check=False,
+        )
+        self.assertEqual(doctor.returncode, 0, doctor.stdout + doctor.stderr)
+        self.assertIn("提示词：已加载，配置指向受管提示词。", doctor.stdout)
+        self.assertNotIn("提示词：installed", doctor.stdout)
+
+
 if __name__ == "__main__":
     unittest.main()

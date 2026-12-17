@@ -422,6 +422,25 @@ class ManagePromptCLITest(unittest.TestCase):
         self.assertEqual(snapshot(self.root), before)
 
 
+    def test_json_results_include_human_readable_messages(self) -> None:
+        dry = self.assert_success(self.run_cli("install", "--dry-run"))
+        self.assertEqual(dry["message"], "仅预览，未写入。")
+        missing = self.assert_success(self.run_cli("doctor"))
+        self.assertEqual(missing["message"], "未安装。")
+        installed = self.assert_success(self.run_cli("install"))
+        self.assertEqual(installed["message"], "已加载，请重启 Codex 或新开会话。")
+        unchanged = self.assert_success(self.run_cli("install"))
+        self.assertEqual(unchanged["message"], "已是当前版本，无需更新。")
+        doctor = self.assert_success(self.run_cli("doctor"))
+        self.assertEqual(doctor["message"], "已加载，配置指向受管提示词。")
+        self.source.write_text(FIXTURE_PROMPT + "Updated fixture.\n", encoding="utf-8")
+        updated = self.assert_success(self.run_cli("install"))
+        self.assertEqual(updated["message"], "已更新，请重启 Codex 或新开会话。")
+        removed = self.assert_success(self.run_cli("uninstall"))
+        self.assertEqual(removed["message"], "已关闭，原指令字段已恢复。")
+        missing_uninstall = self.assert_success(self.run_cli("uninstall"))
+        self.assertEqual(missing_uninstall["message"], "未启用或未安装。")
+
     def test_doctor_human_output_reports_available_update(self) -> None:
         self.install()
         self.source.write_text(FIXTURE_PROMPT + "New version.\n", encoding="utf-8")
