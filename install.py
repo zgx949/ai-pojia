@@ -160,7 +160,7 @@ def parser() -> argparse.ArgumentParser:
 
 def main(argv: Optional[list[str]] = None) -> int:
     args = parser().parse_args(argv)
-    codex_dir = Path(args.codex_dir).expanduser().absolute()
+    codex_dir = Path(os.path.abspath(str(Path(args.codex_dir).expanduser())))
     output, code = execute(args.action, codex_dir, args.dry_run)
     if args.json:
         print(json.dumps(output, ensure_ascii=False, sort_keys=True))

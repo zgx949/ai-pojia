@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ast
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -96,14 +97,14 @@ class ManagePromptCLITest(unittest.TestCase):
         self.state = self.codex / STATE_NAME
         self.backups = self.codex / BACKUPS_NAME
 
-    def run_cli(self, command: str, *arguments: str) -> subprocess.CompletedProcess[str]:
+    def run_cli(self, command: str, *arguments: str, codex_dir: Path | None = None) -> subprocess.CompletedProcess[str]:
         return subprocess.run(
             [
                 sys.executable,
                 str(self.script),
                 command,
                 "--codex-dir",
-                str(self.codex),
+                str(self.codex if codex_dir is None else codex_dir),
                 "--json",
                 *arguments,
             ],
@@ -421,6 +422,67 @@ class ManagePromptCLITest(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual(snapshot(self.root), before)
 
+
+    def test_dotdot_alias_is_normalized_without_creating_extra_directories(self) -> None:
+        """A --codex-dir containing '..' must resolve to the same directory and state."""
+        alias = self.root / "missing" / ".." / self.codex.name
+        result = self.assert_success(self.run_cli("install", codex_dir=alias))
+        self.assertEqual(result["status"], "installed")
+        self.assertFalse((self.root / "missing").exists())
+        self.assert_active_target()
+        self.assertEqual(self.assert_success(self.run_cli("doctor"))["status"], "installed")
+        self.assert_success(self.run_cli("uninstall"))
+        self.assertFalse(self.config.exists())
+
+    def test_symlinked_ancestor_alias_reaches_the_same_installation(self) -> None:
+        """The same Codex directory reached through a symlinked parent is still recognized."""
+        original = 'model = "m"\n[t]\nk = 1\n'
+        self.write_config(original)
+        self.install()
+        alias_root = self.root / "alias-root"
+        self.symlink(alias_root, self.root, directory=True)
+        alias_codex = alias_root / self.codex.name
+        doctor = self.assert_success(self.run_cli("doctor", codex_dir=alias_codex))
+        self.assertEqual(doctor["status"], "installed")
+        self.assert_success(self.run_cli("uninstall", codex_dir=alias_codex))
+        self.assertEqual(self.config.read_text(encoding="utf-8"), original)
+
+    def test_state_recording_an_alias_spelling_still_validates_and_updates_in_place(self) -> None:
+        """Legacy states recorded with an alias spelling stay valid and are not rewritten."""
+        original = 'model = "m"\n[t]\nk = 1\n'
+        self.write_config(original)
+        self.install()
+        alias_root = self.root / "alias-root"
+        self.symlink(alias_root, self.root, directory=True)
+        state = json.loads(self.state.read_text(encoding="utf-8"))
+        alias_line = "model_instructions_file = " + json.dumps(str(alias_root / self.codex.name / PROMPT_NAME))
+        config_text = self.config.read_text(encoding="utf-8").replace(state["managed_line"], alias_line)
+        self.config.write_text(config_text, encoding="utf-8")
+        state["managed_line"] = alias_line
+        state["clean_config_sha256"] = hashlib.sha256(config_text.encode("utf-8")).hexdigest()
+        self.state.write_text(json.dumps(state), encoding="utf-8")
+        self.assertEqual(self.assert_success(self.run_cli("doctor"))["status"], "installed")
+        self.source.write_text(FIXTURE_PROMPT + "Updated fixture.\n", encoding="utf-8")
+        self.assert_success(self.run_cli("install"))
+        self.assertIn(alias_line, self.config.read_text(encoding="utf-8"))
+        self.assert_success(self.run_cli("uninstall"))
+        self.assertEqual(self.config.read_text(encoding="utf-8"), original)
+
+    def test_state_pointing_at_another_directory_is_still_rejected(self) -> None:
+        """Identity comparison must not let a state copied from another directory pass."""
+        self.install()
+        other = self.root / "other-codex"
+        other.mkdir()
+        (other / STATE_NAME).write_bytes(self.state.read_bytes())
+        (other / PROMPT_NAME).write_bytes(self.target.read_bytes())
+        (other / "config.toml").write_bytes(self.config.read_bytes())
+        before = snapshot(other)
+        result = self.run_cli("doctor", codex_dir=other)
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        output = json.loads(result.stdout)
+        self.assertEqual(output["status"], "error")
+        self.assertIn("提示词管理路径或状态无效", output["error"])
+        self.assertEqual(snapshot(other), before)
 
     def test_doctor_human_output_reports_available_update(self) -> None:
         self.install()
