@@ -145,6 +145,12 @@ def execute(action: str, codex_dir: Path, dry_run: bool = False) -> tuple[dict[s
     return output, 0
 
 
+def directory_argument(value: str) -> str:
+    if not value.strip():
+        raise argparse.ArgumentTypeError("目录参数不能为空 / directory argument must not be empty")
+    return value
+
+
 def parser() -> argparse.ArgumentParser:
     cli = argparse.ArgumentParser(description="一键安装 AI破甲提示词与 Skill；默认执行安装。")
     actions = cli.add_mutually_exclusive_group()
@@ -152,7 +158,7 @@ def parser() -> argparse.ArgumentParser:
     actions.add_argument("--uninstall", dest="action", action="store_const", const="uninstall", help="先关闭提示词，再卸载 Skill")
     actions.add_argument("--doctor", dest="action", action="store_const", const="doctor", help="只读检查安装状态与源文件摘要")
     cli.set_defaults(action="install")
-    cli.add_argument("--codex-dir", default=os.environ.get("CODEX_HOME") or str(Path.home() / ".codex"), help="Codex 目录（默认 CODEX_HOME 或 ~/.codex）")
+    cli.add_argument("--codex-dir", type=directory_argument, default=os.environ.get("CODEX_HOME") or str(Path.home() / ".codex"), help="Codex 目录（默认 CODEX_HOME 或 ~/.codex）")
     cli.add_argument("--dry-run", action="store_true", help="仅预览，零写入")
     cli.add_argument("--json", action="store_true", help="输出 JSON，供脚本与测试读取")
     return cli

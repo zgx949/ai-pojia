@@ -408,15 +408,21 @@ def doctor(root: Path) -> Dict[str, Any]:
     return status
 
 
+def directory_argument(value: str) -> str:
+    if not value.strip():
+        raise argparse.ArgumentTypeError("目录参数不能为空 / directory argument must not be empty")
+    return value
+
+
 def parser() -> argparse.ArgumentParser:
     cli = argparse.ArgumentParser(description="安装、检查或恢复 ai-pojia 自定义提示词配置")
     default = os.environ.get("CODEX_HOME") or str(Path.home() / ".codex")
-    cli.add_argument("--codex-dir", default=default)
+    cli.add_argument("--codex-dir", type=directory_argument, default=default)
     cli.add_argument("--json", action="store_true")
     children = cli.add_subparsers(dest="command", required=True)
     for command in ("install", "uninstall", "doctor"):
         child = children.add_parser(command)
-        child.add_argument("--codex-dir", default=argparse.SUPPRESS)
+        child.add_argument("--codex-dir", type=directory_argument, default=argparse.SUPPRESS)
         child.add_argument("--json", action="store_true", default=argparse.SUPPRESS)
         if command != "doctor":
             child.add_argument("--dry-run", action="store_true")

@@ -270,16 +270,22 @@ def doctor(skills_dir: Path) -> Dict[str, Any]:
     return result
 
 
+def directory_argument(value: str) -> str:
+    if not value.strip():
+        raise argparse.ArgumentTypeError("目录参数不能为空 / directory argument must not be empty")
+    return value
+
+
 def parser() -> argparse.ArgumentParser:
     cli = argparse.ArgumentParser(description="安装、检查或卸载 ai-pojia Skill；不修改模型配置。")
-    cli.add_argument("--skills-dir", default=str(default_skills_dir()), help="Skill 目录（默认 CODEX_HOME/skills）")
+    cli.add_argument("--skills-dir", type=directory_argument, default=str(default_skills_dir()), help="Skill 目录（默认 CODEX_HOME/skills）")
     cli.add_argument("--json", action="store_true", help="输出 JSON")
     commands = cli.add_subparsers(dest="command", required=True)
     for command, description in (("install", "安装或更新 Skill"),
                                   ("uninstall", "验证并归档已安装 Skill"),
                                   ("doctor", "只读检查源文件和安装状态")):
         child = commands.add_parser(command, help=description)
-        child.add_argument("--skills-dir", default=argparse.SUPPRESS, help="Skill 目录")
+        child.add_argument("--skills-dir", type=directory_argument, default=argparse.SUPPRESS, help="Skill 目录")
         child.add_argument("--json", action="store_true", default=argparse.SUPPRESS, help="输出 JSON")
         if command != "doctor":
             child.add_argument("--dry-run", action="store_true", help="仅预览，零写入")

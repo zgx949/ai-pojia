@@ -274,6 +274,16 @@ class ManageSkillCLITest(unittest.TestCase):
         self.assertIn("Update available", result.stdout)
         self.assertEqual(snapshot(self.root), before)
 
+    def test_blank_skills_dir_is_rejected_without_writing(self) -> None:
+        """An empty --skills-dir must not silently expand to the current directory."""
+        before = snapshot(self.root)
+        for value in ("", "   "):
+            with self.subTest(value=value):
+                result = self.run_cli("install", "--skills-dir", value)
+                self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertIn("directory argument must not be empty", result.stderr)
+                self.assertEqual(snapshot(self.root), before)
+
 
 if __name__ == "__main__":
     unittest.main()
