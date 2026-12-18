@@ -67,8 +67,8 @@ def main() -> int:
     parser.add_argument("--output-dir", type=Path, default=ROOT / "dist")
     args = parser.parse_args()
     try:
-        print(json.dumps(build(args.output_dir), ensure_ascii=False, indent=2))
-    except (OSError, ValueError, KeyError, json.JSONDecodeError) as error:
+        print(json.dumps(build(args.output_dir.expanduser()), ensure_ascii=False, indent=2))
+    except (OSError, ValueError, KeyError, json.JSONDecodeError, RuntimeError) as error:
         parser.exit(1, f"Packaging failed: {error}\n")
     return 0
 
