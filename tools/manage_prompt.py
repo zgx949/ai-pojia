@@ -46,11 +46,31 @@ def digest(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
+def check_creatable_directory(path: Path) -> None:
+    """Reject a missing path whose existing ancestor cannot contain it.
+
+    A regular file (or a dangling symlink) in the ancestor chain makes mkdir
+    fail later. Checking it here lets dry-run and preflight report the conflict
+    instead of claiming the directory can be created.
+    """
+    ancestor = path
+    while not ancestor.exists() and not ancestor.is_symlink():
+        parent = ancestor.parent
+        if parent == ancestor:
+            return
+        ancestor = parent
+    if not ancestor.exists():
+        raise PromptError("路径的上级是失效的符号链接: {}".format(ancestor))
+    if not ancestor.is_dir():
+        raise PromptError("路径的上级不是目录: {}".format(ancestor))
+
+
 def directory(path: Path, *, absent_ok: bool = False) -> None:
     if path.is_symlink():
         raise PromptError("拒绝符号链接目录: {}".format(path))
     if not path.exists():
         if absent_ok:
+            check_creatable_directory(path)
             return
         raise PromptError("目录不存在: {}".format(path))
     if not path.is_dir():

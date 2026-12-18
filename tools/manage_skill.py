@@ -67,11 +67,26 @@ def default_skills_dir() -> Path:
     return (Path(codex_dir).expanduser() if codex_dir else Path.home() / ".codex") / "skills"
 
 
+def check_creatable_directory(path: Path) -> None:
+    """Reject a missing path whose existing ancestor cannot contain it."""
+    ancestor = path
+    while not ancestor.exists() and not ancestor.is_symlink():
+        parent = ancestor.parent
+        if parent == ancestor:
+            return
+        ancestor = parent
+    if not ancestor.exists():
+        raise InstallError("路径的上级是失效的符号链接 / ancestor is a dangling symlink: {}".format(ancestor))
+    if not ancestor.is_dir():
+        raise InstallError("路径的上级不是目录 / ancestor is not a directory: {}".format(ancestor))
+
+
 def checked_directory(path: Path, *, missing_ok: bool = False) -> None:
     if path.is_symlink():
         raise InstallError("拒绝符号链接目录 / symlink directory: {}".format(path))
     if not path.exists():
         if missing_ok:
+            check_creatable_directory(path)
             return
         raise InstallError("目录不存在 / missing directory: {}".format(path))
     if not path.is_dir():
