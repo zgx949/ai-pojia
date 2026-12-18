@@ -105,6 +105,8 @@ def instruction_slot(text: str) -> Tuple[Optional[int], int, list]:
         if quote is None and depth == 0:
             stripped = line.lstrip()
             if stripped.startswith("["):
+                if table_root_key(stripped) == "model_instructions_file":
+                    raise PromptError("不支持与 model_instructions_file 同名的表，未修改配置")
                 first_table = number
                 break
             match = ASSIGNMENT.match(line)
@@ -153,6 +155,60 @@ def instruction_slot(text: str) -> Tuple[Optional[int], int, list]:
     if quote is not None or depth != 0:
         raise PromptError("配置含未闭合的多行值，未修改配置")
     return found, first_table, lines
+
+
+def table_root_key(stripped: str) -> Optional[str]:
+    """Return the decoded first key segment of a table header, if it can be read."""
+    body = (stripped[2:] if stripped.startswith("[[") else stripped[1:]).lstrip(" \t")
+    if not body:
+        return None
+    if body[0] in ('"', "'"):
+        quote = body[0]
+        index = 1
+        while index < len(body):
+            char = body[index]
+            if quote == '"' and char == "\\":
+                index += 2
+                continue
+            if char == quote:
+                break
+            index += 1
+        if index >= len(body):
+            return None
+        if quote == "'":
+            return body[1:index]
+        escapes = {"b": "\b", "t": "\t", "n": "\n", "f": "\f", "r": "\r", '"': '"', "\\": "\\"}
+        text = body[1:index]
+        characters = []
+        index = 0
+        while index < len(text):
+            char = text[index]
+            if char != "\\":
+                characters.append(char)
+                index += 1
+                continue
+            index += 1
+            if index >= len(text):
+                return None
+            code = text[index]
+            if code in escapes:
+                characters.append(escapes[code])
+                index += 1
+                continue
+            if code not in ("u", "U"):
+                return None
+            width = 4 if code == "u" else 8
+            digits = text[index + 1:index + 1 + width]
+            if len(digits) != width or any(digit not in "0123456789abcdefABCDEF" for digit in digits):
+                return None
+            value = int(digits, 16)
+            if value > 0x10FFFF or 0xD800 <= value <= 0xDFFF:
+                return None
+            characters.append(chr(value))
+            index += 1 + width
+        return "".join(characters)
+    match = re.match(r"[A-Za-z0-9_-]+", body)
+    return match.group(0) if match else None
 
 
 def current_field(text: str) -> Optional[str]:
