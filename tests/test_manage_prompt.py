@@ -158,6 +158,16 @@ class ManagePromptCLITest(unittest.TestCase):
         self.assertTrue(self.state.is_file())
         self.assert_active_target()
 
+    def test_blank_codex_dir_is_rejected_without_writing(self) -> None:
+        """An empty --codex-dir must not silently expand to the current directory."""
+        before = snapshot(self.root)
+        for value in ("", "   "):
+            with self.subTest(value=value):
+                result = self.run_cli("install", "--codex-dir", value)
+                self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertIn("directory argument must not be empty", result.stderr)
+                self.assertEqual(snapshot(self.root), before)
+
     def test_install_preserves_provider_comments_and_nested_instruction(self) -> None:
         self.write_config(PROVIDER_CONFIG)
         self.install()

@@ -213,6 +213,20 @@ class CombinedInstallerTest(unittest.TestCase):
         self.assertFalse(self.profile.exists())
         self.assertFalse(self.skill.exists())
 
+    def test_blank_codex_dir_is_rejected_without_writing(self) -> None:
+        """An empty --codex-dir must not silently install into the current directory."""
+        before = snapshot(self.root)
+        for value in ("", "   "):
+            with self.subTest(value=value):
+                result = subprocess.run(
+                    [sys.executable, str(self.script), "--install", "--codex-dir", value, "--json"],
+                    cwd=self.repo, env=dict(os.environ, CODEX_HOME=str(self.codex)),
+                    capture_output=True, text=True, timeout=30, check=False,
+                )
+                self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertIn("directory argument must not be empty", result.stderr)
+                self.assertEqual(snapshot(self.root), before)
+
 
     def test_uninstall_without_profile_removes_both_components(self) -> None:
         """A deleted profile must not deadlock the combined uninstall."""
