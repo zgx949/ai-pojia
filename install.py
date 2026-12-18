@@ -181,5 +181,38 @@ def main(argv: Optional[list[str]] = None) -> int:
     return code
 
 
+def option_value(arguments: list[str], flag: str) -> Optional[str]:
+    value = None
+    for index, item in enumerate(arguments):
+        if item == flag and index + 1 < len(arguments):
+            value = arguments[index + 1]
+        elif item.startswith(flag + "="):
+            value = item[len(flag) + 1:]
+    return value
+
+
+def cli_main(argv: Optional[list[str]] = None) -> int:
+    """Report an unresolvable home directory as a controlled error instead of a traceback."""
+    try:
+        return main(argv)
+    except RuntimeError:
+        arguments = list(sys.argv[1:] if argv is None else argv)
+        action = "uninstall" if "--uninstall" in arguments else "doctor" if "--doctor" in arguments else "install"
+        directory = option_value(arguments, "--codex-dir")
+        if directory is None:
+            directory = os.environ.get("CODEX_HOME") or "~/.codex"
+        output = {
+            "action": action, "codex_dir": directory, "dry_run": "--dry-run" in arguments,
+            "components": {}, "completed_components": [], "changed_components": [],
+            "model_tested": False, "status": "error",
+            "message": "无法展开 Codex 目录（无法确定主目录）: {}".format(directory),
+        }
+        if "--json" in arguments:
+            print(json.dumps(output, ensure_ascii=False, sort_keys=True))
+        else:
+            print(output["message"])
+        return 1
+
+
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit(cli_main())

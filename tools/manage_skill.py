@@ -313,5 +313,36 @@ def main(argv: Optional[list] = None) -> int:
     return code
 
 
+def option_value(arguments: list, flag: str) -> Optional[str]:
+    value = None
+    for index, item in enumerate(arguments):
+        if item == flag and index + 1 < len(arguments):
+            value = arguments[index + 1]
+        elif item.startswith(flag + "="):
+            value = item[len(flag) + 1:]
+    return value
+
+
+def cli_main(argv: Optional[list] = None) -> int:
+    """Report an unresolvable home directory as a controlled error instead of a traceback."""
+    try:
+        return main(argv)
+    except RuntimeError:
+        arguments = list(sys.argv[1:] if argv is None else argv)
+        command = next((item for item in arguments if item in ("install", "uninstall", "doctor")), "doctor")
+        directory = option_value(arguments, "--skills-dir")
+        if directory is None:
+            directory = str(Path(os.environ.get("CODEX_HOME") or "~/.codex") / "skills")
+        result = base_result(command, Path(directory))
+        result.update(status="error",
+                      error="无法展开 Skill 目录（无法确定主目录）/ cannot expand skills directory: {}".format(directory))
+        if "--json" in arguments:
+            print(json.dumps(result, ensure_ascii=False, sort_keys=True))
+        else:
+            print("error: {}".format(result["error"]))
+            print("Skill: {}".format(result["destination"]))
+        return 1
+
+
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit(cli_main())

@@ -331,6 +331,33 @@ class ManagePromptCLITest(unittest.TestCase):
         self.assert_success(self.run_cli("doctor"))
         self.assertEqual(snapshot(self.root), before)
 
+    def test_unexpandable_tilde_directory_returns_controlled_error(self) -> None:
+        """An unresolvable ~user must not crash with a traceback or create a literal ~ directory."""
+        missing = "~ai_pojia_missing_home_user_7f3c/codex"
+        before = snapshot(self.root)
+        result = self.run_cli("doctor", "--codex-dir", missing)
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        output = json.loads(result.stdout)
+        self.assertEqual(output["status"], "error")
+        self.assertIn("无法展开", output["error"])
+        self.assertNotIn("Traceback", result.stdout + result.stderr)
+        self.assertEqual(snapshot(self.root), before)
+
+    def test_unexpandable_codex_home_env_returns_controlled_error(self) -> None:
+        missing = "~ai_pojia_missing_home_user_7f3c"
+        before = snapshot(self.root)
+        result = subprocess.run(
+            [sys.executable, str(self.script), "doctor", "--json"],
+            cwd=self.repo, env=dict(os.environ, CODEX_HOME=missing),
+            capture_output=True, text=True, timeout=20, check=False,
+        )
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        output = json.loads(result.stdout)
+        self.assertEqual(output["status"], "error")
+        self.assertIn("无法展开", output["error"])
+        self.assertNotIn("Traceback", result.stdout + result.stderr)
+        self.assertEqual(snapshot(self.root), before)
+
     def test_doctor_detects_an_edited_prompt_without_writing(self) -> None:
         self.install()
         self.target.write_text("Locally modified.\n", encoding="utf-8")
