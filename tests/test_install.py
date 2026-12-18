@@ -133,6 +133,32 @@ class CombinedInstallerTest(unittest.TestCase):
         self.assertFalse(self.profile.exists())
         self.assertFalse(self.skill.exists())
 
+    def test_unexpandable_tilde_codex_dir_returns_controlled_error(self) -> None:
+        """An unresolvable ~user must not crash with a traceback or create a literal ~ directory."""
+        missing = "~ai_pojia_missing_home_user_7f3c/codex"
+        before = snapshot(self.root)
+        result, output = self.run_cli("--doctor", "--codex-dir", missing, explicit_dir=False)
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(output["status"], "error")
+        self.assertIn("无法展开", output["message"])
+        self.assertNotIn("Traceback", result.stdout + result.stderr)
+        self.assertEqual(snapshot(self.root), before)
+
+    def test_unexpandable_codex_home_env_returns_controlled_error(self) -> None:
+        missing = "~ai_pojia_missing_home_user_7f3c"
+        before = snapshot(self.root)
+        result = subprocess.run(
+            [sys.executable, str(self.script), "--doctor", "--json"],
+            cwd=self.repo, env=dict(os.environ, CODEX_HOME=missing),
+            capture_output=True, text=True, timeout=30, check=False,
+        )
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        output = json.loads(result.stdout)
+        self.assertEqual(output["status"], "error")
+        self.assertIn("无法展开", output["message"])
+        self.assertNotIn("Traceback", result.stdout + result.stderr)
+        self.assertEqual(snapshot(self.root), before)
+
     def test_modified_skill_is_kept_but_prompt_is_closed(self) -> None:
         self.write_config()
         self.install()

@@ -223,6 +223,33 @@ class ManageSkillCLITest(unittest.TestCase):
         self.make_symlink(marker, external)
         self.assert_modification_is_preserved()
 
+    def test_unexpandable_tilde_skills_dir_returns_controlled_error(self) -> None:
+        """An unresolvable ~user must not crash with a traceback or create a literal ~ directory."""
+        missing = "~ai_pojia_missing_home_user_7f3c/skills"
+        before = snapshot(self.root)
+        result = self.run_cli("doctor", "--skills-dir", missing)
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        output = json.loads(result.stdout)
+        self.assertEqual(output["status"], "error")
+        self.assertIn("无法展开", output["error"])
+        self.assertNotIn("Traceback", result.stdout + result.stderr)
+        self.assertEqual(snapshot(self.root), before)
+
+    def test_unexpandable_codex_home_env_returns_controlled_error(self) -> None:
+        missing = "~ai_pojia_missing_home_user_7f3c"
+        before = snapshot(self.root)
+        result = subprocess.run(
+            [sys.executable, str(self.script), "doctor", "--json"],
+            cwd=self.repo, env=dict(os.environ, CODEX_HOME=missing),
+            capture_output=True, text=True, timeout=20, check=False,
+        )
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        output = json.loads(result.stdout)
+        self.assertEqual(output["status"], "error")
+        self.assertIn("无法展开", output["error"])
+        self.assertNotIn("Traceback", result.stdout + result.stderr)
+        self.assertEqual(snapshot(self.root), before)
+
     def test_install_and_uninstall_preserve_client_configuration(self) -> None:
         client = self.skills_dir.parent
         client.mkdir(parents=True)
