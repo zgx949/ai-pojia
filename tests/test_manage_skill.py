@@ -9,6 +9,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -236,6 +237,20 @@ class ManageSkillCLITest(unittest.TestCase):
         self.assert_success(self.run_cli("uninstall"))
         for name, content in expected.items():
             self.assertEqual((client / name).read_bytes(), content)
+
+    def test_install_directory_mode_follows_umask_and_update_preserves_it(self) -> None:
+        if os.name != "posix":
+            self.skipTest("POSIX directory permissions are not portable")
+        old_umask = os.umask(0o022)
+        try:
+            self.install()
+        finally:
+            os.umask(old_umask)
+        self.assertEqual(stat.S_IMODE(self.target.stat().st_mode), 0o755)
+        os.chmod(self.target, 0o750)
+        (self.source / "references/workflow.md").write_text("Updated workflow.\n", encoding="utf-8")
+        self.install()
+        self.assertEqual(stat.S_IMODE(self.target.stat().st_mode), 0o750)
 
     def test_uninstall_archives_the_complete_install(self) -> None:
         self.install()
