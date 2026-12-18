@@ -316,6 +316,70 @@ class ManagePromptCLITest(unittest.TestCase):
         self.symlink(self.state, external)
         self.assert_mutations_refuse_without_writes()
 
+    def test_reinstall_after_state_and_profile_loss_restores_clean_config(self) -> None:
+        """A leftover managed line must not be recorded as the user's original field."""
+        self.write_config(PROVIDER_CONFIG)
+        self.install()
+        self.state.unlink()
+        self.target.unlink()
+        self.assert_success(self.run_cli("install"))
+        state = json.loads(self.state.read_text(encoding="utf-8"))
+        self.assertIsNone(state["original_field"])
+        result = self.assert_success(self.run_cli("uninstall"))
+        self.assertEqual(result["status"], "removed")
+        self.assertFalse(self.target.exists())
+        self.assertEqual(self.config.read_text(encoding="utf-8"), PROVIDER_CONFIG)
+
+    def test_reinstall_after_state_loss_preserves_later_user_edits(self) -> None:
+        self.write_config(PROVIDER_CONFIG)
+        self.install()
+        self.state.unlink()
+        self.target.unlink()
+        self.config.write_text(
+            self.config.read_text(encoding="utf-8").replace(
+                "https://example.invalid/v1", "https://changed.invalid/v2"
+            ),
+            encoding="utf-8",
+        )
+        self.assert_success(self.run_cli("install"))
+        self.assert_success(self.run_cli("uninstall"))
+        expected = PROVIDER_CONFIG.replace("https://example.invalid/v1", "https://changed.invalid/v2")
+        self.assertEqual(self.config.read_text(encoding="utf-8"), expected)
+
+    def test_uninstall_cleans_leftover_managed_field_without_state_or_profile(self) -> None:
+        self.write_config(PROVIDER_CONFIG)
+        self.install()
+        self.state.unlink()
+        self.target.unlink()
+        result = self.assert_success(self.run_cli("uninstall"))
+        self.assertEqual(result["status"], "removed")
+        self.assertTrue(result.get("recovered"))
+        self.assertEqual(self.config.read_text(encoding="utf-8"), PROVIDER_CONFIG)
+        self.assertFalse(self.state.exists())
+
+    def test_leftover_managed_field_uninstall_dry_run_is_zero_write(self) -> None:
+        self.write_config(PROVIDER_CONFIG)
+        self.install()
+        self.state.unlink()
+        self.target.unlink()
+        before = snapshot(self.root)
+        result = self.assert_success(self.run_cli("uninstall", "--dry-run"))
+        self.assertEqual(result["status"], "dry_run")
+        self.assertEqual(snapshot(self.root), before)
+
+    def test_doctor_reports_dangling_managed_field_after_state_and_profile_loss(self) -> None:
+        self.write_config(PROVIDER_CONFIG)
+        self.install()
+        self.state.unlink()
+        self.target.unlink()
+        before = snapshot(self.root)
+        result = self.run_cli("doctor")
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        output = json.loads(result.stdout)
+        self.assertEqual(output["status"], "modified")
+        self.assertIn("残留", output["error"])
+        self.assertEqual(snapshot(self.root), before)
+
     def test_codex_directory_symlink_is_not_followed(self) -> None:
         external = self.root / "external-codex"
         external.mkdir()
