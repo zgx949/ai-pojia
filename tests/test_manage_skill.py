@@ -118,6 +118,20 @@ class ManageSkillCLITest(unittest.TestCase):
         self.assertEqual(snapshot(self.root), before)
         self.assertFalse(self.skills_dir.exists())
 
+    def test_dry_run_rejects_skills_dir_blocked_by_a_file_ancestor(self) -> None:
+        blocker = self.root / "regular-file"
+        blocker.write_text("not a directory\n", encoding="utf-8")
+        self.skills_dir = blocker / "skills"
+        before = snapshot(self.root)
+        for arguments in (("install", "--dry-run"), ("install",), ("doctor",)):
+            with self.subTest(arguments=arguments):
+                result = self.run_cli(*arguments)
+                self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+                data = json.loads(result.stdout)
+                self.assertEqual(data["status"], "error")
+                self.assertIn("不是目录", data["error"])
+                self.assertEqual(snapshot(self.root), before)
+
     def test_first_install_copies_the_complete_payload(self) -> None:
         self.install()
         self.assert_payload(self.target, self.payload)

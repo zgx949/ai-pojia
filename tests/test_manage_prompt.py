@@ -265,6 +265,20 @@ class ManagePromptCLITest(unittest.TestCase):
         self.assertEqual(snapshot(self.root), before)
         self.assertFalse(self.codex.exists())
 
+    def test_dry_run_rejects_codex_dir_blocked_by_a_file_ancestor(self) -> None:
+        blocker = self.root / "regular-file"
+        blocker.write_text("not a directory\n", encoding="utf-8")
+        self.codex = blocker / "codex"
+        before = snapshot(self.root)
+        for arguments in (("install", "--dry-run"), ("install",), ("doctor",)):
+            with self.subTest(arguments=arguments):
+                result = self.run_cli(*arguments)
+                self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+                data = json.loads(result.stdout)
+                self.assertEqual(data["status"], "error")
+                self.assertIn("不是目录", data["error"])
+                self.assertEqual(snapshot(self.root), before)
+
     def test_update_and_uninstall_dry_runs_do_not_modify_any_files(self) -> None:
         self.install()
         self.source.write_text(FIXTURE_PROMPT + "Updated fixture.\n", encoding="utf-8")

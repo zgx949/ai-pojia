@@ -97,6 +97,21 @@ class CombinedInstallerTest(unittest.TestCase):
         self.assertEqual(snapshot(self.root), before)
         self.assertFalse(self.codex.exists())
 
+    def test_dry_run_preflight_rejects_codex_dir_blocked_by_a_file_ancestor(self) -> None:
+        blocker = self.root / "regular-file"
+        blocker.write_text("not a directory\n", encoding="utf-8")
+        self.codex = blocker / "codex"
+        before = snapshot(self.root)
+        for arguments in (("--dry-run",), ()):
+            with self.subTest(arguments=arguments):
+                result, output = self.run_cli(*arguments)
+                self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertEqual(output["status"], "error")
+                self.assertEqual(output["message"], "安装预检未通过，未执行安装写入。")
+                self.assertEqual(output["components"]["prompt"]["status"], "error")
+                self.assertEqual(output["components"]["skill"]["status"], "error")
+                self.assertEqual(snapshot(self.root), before)
+
     def test_prompt_conflict_preflight_does_not_install_skill(self) -> None:
         self.write_config()
         self.profile.write_text("Existing user text.\n", encoding="utf-8")
