@@ -171,6 +171,37 @@ class CombinedInstallerTest(unittest.TestCase):
         self.assertEqual(output["status"], "dry_run")
         self.assertEqual(snapshot(self.root), before)
 
+    def test_release_output_dir_expands_tilde(self) -> None:
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("ai_pojia_release", ROOT / "tools" / "package_release.py")
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        with tempfile.TemporaryDirectory(prefix="ai-pojia-release-tilde-test-") as temporary:
+            root = Path(temporary)
+            repo = root / "repository"
+            for name in module.FILES:
+                destination = repo / name
+                destination.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(ROOT / name, destination)
+            home = root / "home"
+            home.mkdir()
+            environment = dict(os.environ, HOME=str(home), USERPROFILE=str(home))
+            result = subprocess.run(
+                [sys.executable, str(repo / "tools" / "package_release.py"), "--output-dir", "~/release-out"],
+                cwd=repo, env=environment, capture_output=True, text=True, timeout=60, check=False,
+            )
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertTrue(list((home / "release-out").glob("ai-pojia-v*.zip")))
+            self.assertFalse((repo / "~").exists())
+            if sys.version_info >= (3, 11):
+                failed = subprocess.run(
+                    [sys.executable, str(repo / "tools" / "package_release.py"), "--output-dir", "~nosuchuser_ai_pojia/dist"],
+                    cwd=repo, env=environment, capture_output=True, text=True, timeout=60, check=False,
+                )
+                self.assertNotEqual(failed.returncode, 0)
+                self.assertIn("Packaging failed", failed.stderr)
+                self.assertNotIn("Traceback", failed.stderr)
+
     def test_actual_second_component_failure_reports_completed_prompt_and_recovery(self) -> None:
         fake = self.repo / "tools" / "manage_skill.py"
         fake.write_text(
