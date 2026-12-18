@@ -434,6 +434,35 @@ class ManagePromptCLITest(unittest.TestCase):
         self.assertIn("Update available", result.stdout)
         self.assertEqual(snapshot(self.root), before)
 
+    def test_table_named_like_managed_field_is_rejected_without_writing(self) -> None:
+        """A root table named model_instructions_file would make the inserted field invalid TOML."""
+        headers = (
+            "[model_instructions_file]\nfoo = 1\n",
+            "[model_instructions_file.sub]\nfoo = 1\n",
+            "[[model_instructions_file]]\nfoo = 1\n",
+            '["model_instructions_file"]\nfoo = 1\n',
+            "[ model_instructions_file ]\nfoo = 1\n",
+            '["\\u006dodel_instructions_file"]\nfoo = 1\n',
+        )
+        for original in headers:
+            with self.subTest(config=original):
+                self.write_config(original)
+                before = snapshot(self.root)
+                result = self.run_cli("install")
+                self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertEqual(snapshot(self.root), before)
+
+    def test_similarly_named_table_is_preserved(self) -> None:
+        original = "[model_instructions_file_extra]\nfoo = 1\n"
+        self.write_config(original)
+        self.install()
+        self.assert_active_target()
+        text = self.config.read_text(encoding="utf-8")
+        if tomllib is not None:
+            self.assertEqual(tomllib.loads(text)["model_instructions_file_extra"], {"foo": 1})
+        self.assert_success(self.run_cli("uninstall"))
+        self.assertEqual(self.config.read_text(encoding="utf-8"), original)
+
 
 if __name__ == "__main__":
     unittest.main()
