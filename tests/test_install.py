@@ -118,6 +118,20 @@ class CombinedInstallerTest(unittest.TestCase):
         self.assertEqual(snapshot(self.root), before)
         self.assertFalse(self.profile.exists())
 
+    def test_release_rejects_blank_output_dir(self) -> None:
+        """Empty or whitespace --output-dir must not silently write into the current directory."""
+        with tempfile.TemporaryDirectory(prefix="ai-pojia-release-blank-test-") as temporary:
+            workdir = Path(temporary)
+            for value in ("", "   "):
+                with self.subTest(value=value):
+                    result = subprocess.run(
+                        [sys.executable, str(ROOT / "tools" / "package_release.py"), "--output-dir", value],
+                        cwd=workdir, capture_output=True, text=True, timeout=60, check=False,
+                    )
+                    self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+                    self.assertIn("must not be empty", result.stderr)
+                    self.assertEqual(list(workdir.glob("ai-pojia-v*.zip*")), [])
+
     def test_uninstall_restores_original_field_and_preserves_later_provider_edits(self) -> None:
         self.write_config()
         self.install()
