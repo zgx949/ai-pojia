@@ -136,6 +136,29 @@ class ManageSkillCLITest(unittest.TestCase):
         self.assertEqual(snapshot(self.skills_dir), before)
         self.assertEqual(self.archives(), [])
 
+    def test_explicit_skills_dir_ignores_unexpandable_codex_home(self) -> None:
+        """An explicit --skills-dir must work even when CODEX_HOME cannot be expanded."""
+        result = subprocess.run(
+            [
+                sys.executable,
+                str(self.script),
+                "doctor",
+                "--skills-dir",
+                str(self.skills_dir),
+                "--json",
+            ],
+            cwd=self.repo,
+            env=dict(os.environ, CODEX_HOME="~ai_pojia_missing_home_user_7f3c"),
+            capture_output=True,
+            text=True,
+            timeout=20,
+            check=False,
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        output = json.loads(result.stdout)
+        self.assertEqual(output["status"], "missing")
+        self.assertEqual(output["destination"], str(self.target))
+
     def test_update_installs_new_files_and_archives_the_old_payload(self) -> None:
         self.install()
         updated = {**self.payload, "references/new-case.md": b"A newly added case.\n"}
