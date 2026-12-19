@@ -163,6 +163,23 @@ class CombinedInstallerTest(unittest.TestCase):
                 self.assertEqual(output["source_hashes"]["skill_files_sha256"]["SKILL.md"], hashlib.sha256((self.skill_source / "SKILL.md").read_bytes()).hexdigest())
                 self.assertFalse(output["model_tested"])
 
+    def test_release_archive_permissions_follow_umask(self) -> None:
+        """The published ZIP must follow umask instead of inheriting mkstemp's fixed 0600 mode."""
+        if os.name != "posix":
+            self.skipTest("POSIX permissions are required")
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("ai_pojia_release", ROOT / "tools" / "package_release.py")
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        previous = os.umask(0o027)
+        try:
+            with tempfile.TemporaryDirectory(prefix="ai-pojia-release-mode-test-") as output:
+                built = module.build(Path(output))
+                archive = Path(built["archive"])
+                self.assertEqual(archive.stat().st_mode & 0o777, 0o640)
+        finally:
+            os.umask(previous)
+
     def test_uninstall_dry_run_preserves_both(self) -> None:
         self.install()
         before = snapshot(self.root)
