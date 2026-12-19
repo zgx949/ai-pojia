@@ -64,7 +64,9 @@ def atomic_write_text(path: Path, text: str, *, follow_symlink: bool = False) ->
 
 def default_skills_dir() -> Path:
     codex_dir = os.environ.get("CODEX_HOME")
-    return (Path(codex_dir).expanduser() if codex_dir else Path.home() / ".codex") / "skills"
+    # Expand only after argparse so an explicit --skills-dir is not blocked by
+    # an unresolvable CODEX_HOME; main() already calls expanduser().absolute().
+    return (Path(codex_dir) if codex_dir else Path.home() / ".codex") / "skills"
 
 
 def checked_directory(path: Path, *, missing_ok: bool = False) -> None:
