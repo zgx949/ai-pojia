@@ -53,6 +53,9 @@ def build(output_dir: Path) -> dict[str, object]:
                 item.external_attr = 0o100644 << 16
                 item.compress_type = zipfile.ZIP_DEFLATED
                 bundle.writestr(item, path.read_bytes())
+        mask = os.umask(0)
+        os.umask(mask)
+        os.chmod(temporary, 0o666 & ~mask)
         os.replace(temporary, archive)
     finally:
         temporary.unlink(missing_ok=True)
