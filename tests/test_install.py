@@ -148,6 +148,20 @@ class CombinedInstallerTest(unittest.TestCase):
         self.assertFalse((self.codex / PROMPT_STATE).exists())
         self.assertEqual((self.skill / "SKILL.md").read_text(encoding="utf-8"), local_edit)
 
+    def test_uninstall_dry_run_preflight_rejects_blocked_prompt_backup_dir(self) -> None:
+        self.install()
+        backups = self.codex / ".ai-pojia-prompt-backups"
+        shutil.rmtree(backups)
+        backups.write_text("not a directory\n", encoding="utf-8")
+        before = snapshot(self.root)
+        result, output = self.run_cli("--uninstall", "--dry-run")
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(output["status"], "error")
+        self.assertEqual(output["failed_component"], "prompt")
+        self.assertEqual(snapshot(self.root), before)
+        self.assertTrue(self.profile.exists())
+        self.assertTrue(self.skill.exists())
+
     def test_doctor_is_read_only_and_reports_source_hashes(self) -> None:
         for installed in (False, True):
             with self.subTest(installed=installed):
