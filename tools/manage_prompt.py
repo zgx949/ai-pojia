@@ -377,6 +377,9 @@ def uninstall(root: Path, dry_run: bool = False) -> Dict[str, Any]:
             restored = None
     else:
         restored = replace_field(config.decode("utf-8"), state["original_field"]).encode("utf-8")
+    # Uninstall always archives the current files through backup(), so a blocked
+    # backup path must fail the dry-run preview exactly like the real operation.
+    directory(root / BACKUPS, absent_ok=True)
     if dry_run:
         return dict(result("uninstall", root), status="dry_run")
     with locked(root):

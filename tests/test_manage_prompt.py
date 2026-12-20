@@ -274,6 +274,23 @@ class ManagePromptCLITest(unittest.TestCase):
         self.assert_success(self.run_cli("uninstall", "--dry-run"))
         self.assertEqual(snapshot(self.root), before)
 
+    def test_uninstall_dry_run_rejects_blocked_backup_directory(self) -> None:
+        """A backup path occupied by a file must fail the preview like the real uninstall."""
+        self.install()
+        shutil.rmtree(self.backups)
+        self.backups.write_text("not a directory\n", encoding="utf-8")
+        before = snapshot(self.root)
+        result = self.run_cli("uninstall", "--dry-run")
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        output = json.loads(result.stdout)
+        self.assertEqual(output["status"], "error")
+        self.assertIn("不是目录", output["error"])
+        self.assertEqual(snapshot(self.root), before)
+        result = self.run_cli("uninstall")
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(json.loads(result.stdout)["status"], "error")
+        self.assertEqual(snapshot(self.root), before)
+
     def test_fresh_install_uninstall_removes_only_managed_prompt(self) -> None:
         self.install()
         auth = self.codex / "auth.json"
