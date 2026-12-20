@@ -19,13 +19,15 @@ COMPONENTS = ("prompt", "skill")
 LABELS = {"prompt": "提示词", "skill": "Skill"}
 
 
-def child_command(component: str, action: str, codex_dir: Path, *, dry_run: bool = False) -> list[str]:
+def child_command(component: str, action: str, codex_dir: Path, *, dry_run: bool = False,
+                  json_output: bool = True) -> list[str]:
     command = [sys.executable, str(ROOT / "tools" / ("manage_" + component + ".py")), action]
     if component == "prompt":
         command.extend(["--codex-dir", str(codex_dir)])
     else:
         command.extend(["--skills-dir", str(codex_dir / "skills")])
-    command.append("--json")
+    if json_output:
+        command.append("--json")
     if dry_run and action != "doctor":
         command.append("--dry-run")
     return command
@@ -126,7 +128,7 @@ def execute(action: str, codex_dir: Path, dry_run: bool = False) -> tuple[dict[s
             if action == "install" and "prompt" in output["completed_components"]:
                 output["recovery_commands"].append({
                     "description": "如需关闭已加载提示词，恢复最初记录的指令字段（不会回到本次更新前的提示词版本）",
-                    "argv": child_command("prompt", "uninstall", codex_dir),
+                    "argv": child_command("prompt", "uninstall", codex_dir, json_output=False),
                 })
             return output, 1
         if not dry_run:
