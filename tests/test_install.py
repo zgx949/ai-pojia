@@ -38,6 +38,24 @@ def snapshot(root: Path) -> dict:
     return output
 
 
+class PackageReleaseMetadataTest(unittest.TestCase):
+    def test_non_object_plugin_json_fails_without_traceback(self) -> None:
+        temporary = tempfile.TemporaryDirectory(prefix="ai-pojia-release-metadata-test-")
+        self.addCleanup(temporary.cleanup)
+        root = Path(temporary.name)
+        repo = root / "repository"
+        shutil.copytree(ROOT, repo, ignore=shutil.ignore_patterns(".git", "__pycache__", "dist"))
+        (repo / "plugin.json").write_text("[]\n", encoding="utf-8")
+        result = subprocess.run(
+            [sys.executable, str(repo / "tools" / "package_release.py"), "--output-dir", str(root / "out")],
+            cwd=repo, capture_output=True, text=True, timeout=60, check=False,
+        )
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertNotIn("Traceback", result.stderr)
+        self.assertIn("Packaging failed", result.stderr)
+        self.assertFalse((root / "out").exists())
+
+
 class CombinedInstallerTest(unittest.TestCase):
     def setUp(self) -> None:
         temporary = tempfile.TemporaryDirectory(prefix="ai-pojia-combined-test-")
