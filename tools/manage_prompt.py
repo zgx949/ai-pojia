@@ -402,7 +402,15 @@ def doctor(root: Path) -> Dict[str, Any]:
     try:
         verify_managed(root, state)
     except PromptError as error:
-        status.update(status="modified", configured=False, error=str(error))
+        configured = False
+        try:
+            config = read_regular(root / "config.toml")
+            profile = read_regular(root / PROFILE)
+            if config is not None and profile is not None:
+                configured = current_field(config.decode("utf-8")) == state["managed_line"]
+        except (PromptError, UnicodeError, ValueError):
+            configured = False
+        status.update(status="modified", configured=configured, error=str(error))
         return status
     status.update(status="installed", configured=True, update_available=state["prompt_sha256"] != digest(source))
     return status

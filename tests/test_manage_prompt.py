@@ -172,6 +172,25 @@ class ManagePromptCLITest(unittest.TestCase):
             self.assertEqual(parsed["profiles"]["review"]["model_instructions_file"], "profile-owned.md")
             self.assertEqual(parsed["model_providers"]["fixture-provider"]["base_url"], "https://example.invalid/v1")
 
+    def test_doctor_reports_whether_config_still_points_to_managed_profile(self) -> None:
+        self.install()
+        self.target.write_text("Locally modified.\n", encoding="utf-8")
+        edited = json.loads(self.run_cli("doctor").stdout)
+        self.assertEqual(edited["status"], "modified")
+        self.assertTrue(edited["configured"])
+        self.config.write_text(
+            re.sub(
+                r"(?m)^\s*model_instructions_file\s*=.*$",
+                'model_instructions_file = "external-owner.md"',
+                self.config.read_text(encoding="utf-8"),
+                count=1,
+            ),
+            encoding="utf-8",
+        )
+        replaced = json.loads(self.run_cli("doctor").stdout)
+        self.assertEqual(replaced["status"], "modified")
+        self.assertFalse(replaced["configured"])
+
     def test_uninstall_restores_original_instruction_line_and_comment_exactly(self) -> None:
         original = "model_instructions_file = 'previous instructions.md' # original comment\n" + PROVIDER_CONFIG
         self.write_config(original)
