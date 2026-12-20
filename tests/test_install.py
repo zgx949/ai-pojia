@@ -38,6 +38,40 @@ def snapshot(root: Path) -> dict:
     return output
 
 
+class RecoveryCommandTest(unittest.TestCase):
+    def test_prompt_uninstall_recovery_command_is_human_readable(self) -> None:
+        temporary = tempfile.TemporaryDirectory(prefix="ai-pojia-recovery-test-")
+        self.addCleanup(temporary.cleanup)
+        root = Path(temporary.name)
+        repo = root / "repository"
+        repo.mkdir()
+        shutil.copy2(ROOT / "install.py", repo / "install.py")
+        (repo / "tools").mkdir()
+        shutil.copy2(ROOT / "tools" / "manage_prompt.py", repo / "tools" / "manage_prompt.py")
+        (repo / "tools" / "manage_skill.py").write_text(
+            "import json, sys\n"
+            "preview = '--dry-run' in sys.argv\n"
+            "print(json.dumps({'status': 'dry_run' if preview else 'error', 'error': 'Fixture failure'}))\n"
+            "raise SystemExit(0 if preview else 1)\n", encoding="utf-8"
+        )
+        source = repo / "prompts" / "ai-pojia.md"
+        source.parent.mkdir()
+        source.write_text(FIXTURE, encoding="utf-8")
+        codex = root / "fixture-client"
+        result = subprocess.run(
+            [sys.executable, str(repo / "install.py"), "--json", "--codex-dir", str(codex)],
+            cwd=repo, env=dict(os.environ, CODEX_HOME=str(codex)),
+            capture_output=True, text=True, timeout=30, check=False,
+        )
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        output = json.loads(result.stdout)
+        self.assertEqual(output["completed_components"], ["prompt"])
+        prompt_recovery = output["recovery_commands"][-1]
+        self.assertIn("uninstall", prompt_recovery["argv"])
+        self.assertIn("--codex-dir", prompt_recovery["argv"])
+        self.assertNotIn("--json", prompt_recovery["argv"])
+
+
 class CombinedInstallerTest(unittest.TestCase):
     def setUp(self) -> None:
         temporary = tempfile.TemporaryDirectory(prefix="ai-pojia-combined-test-")
