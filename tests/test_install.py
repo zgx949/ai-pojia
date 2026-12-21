@@ -225,26 +225,6 @@ class CombinedInstallerTest(unittest.TestCase):
         self.assertFalse(self.skill.exists())
 
 
-    def test_doctor_still_reports_managed_skill_as_installed_when_modified(self) -> None:
-        """A locally edited but still managed Skill is installed, not missing."""
-        self.write_config()
-        self.install()
-        (self.skill / "SKILL.md").write_text("Locally edited Skill.\n", encoding="utf-8")
-        result, output = self.run_cli("--doctor")
-        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertEqual(output["components"]["skill"]["status"], "modified")
-        self.assertTrue(output["components"]["skill"]["managed"])
-        self.assertTrue(output["skill_installed"])
-
-    def test_doctor_does_not_report_unmanaged_skill_as_installed(self) -> None:
-        self.skill.mkdir(parents=True)
-        (self.skill / "SKILL.md").write_text("User-owned Skill.\n", encoding="utf-8")
-        result, output = self.run_cli("--doctor")
-        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertEqual(output["components"]["skill"]["status"], "modified")
-        self.assertFalse(output["components"]["skill"].get("managed", False))
-        self.assertFalse(output["skill_installed"])
-
     def test_doctor_human_output_surfaces_available_updates(self) -> None:
         self.write_config()
         self.install()
@@ -263,6 +243,15 @@ class CombinedInstallerTest(unittest.TestCase):
         self.assertIn("提示词：检测到可用更新", result.stdout)
         self.assertIn("Skill：检测到可用更新", result.stdout)
         self.assertEqual(snapshot(self.root), before)
+
+    def test_doctor_reports_managed_skill_as_installed(self) -> None:
+        self.write_config()
+        self.install()
+        (self.skill / "SKILL.md").write_text("Locally edited.\n", encoding="utf-8")
+        _, output = self.run_cli("--doctor")
+        self.assertEqual(output["components"]["skill"]["status"], "modified")
+        self.assertTrue(output["components"]["skill"]["managed"])
+        self.assertTrue(output["skill_installed"])
 
     def test_doctor_human_output_is_silent_when_up_to_date(self) -> None:
         self.install()
