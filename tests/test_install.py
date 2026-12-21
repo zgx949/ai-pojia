@@ -191,26 +191,6 @@ class CombinedInstallerTest(unittest.TestCase):
         for recovery in output["recovery_commands"]:
             self.assertIn(str(self.codex), recovery["argv"])
 
-    def test_doctor_still_reports_managed_skill_as_installed_when_modified(self) -> None:
-        """A locally edited but still managed Skill is installed, not missing."""
-        self.write_config()
-        self.install()
-        (self.skill / "SKILL.md").write_text("Locally edited Skill.\n", encoding="utf-8")
-        result, output = self.run_cli("--doctor")
-        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertEqual(output["components"]["skill"]["status"], "modified")
-        self.assertTrue(output["components"]["skill"]["managed"])
-        self.assertTrue(output["skill_installed"])
-
-    def test_doctor_does_not_report_unmanaged_skill_as_installed(self) -> None:
-        self.skill.mkdir(parents=True)
-        (self.skill / "SKILL.md").write_text("User-owned Skill.\n", encoding="utf-8")
-        result, output = self.run_cli("--doctor")
-        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertEqual(output["components"]["skill"]["status"], "modified")
-        self.assertFalse(output["components"]["skill"].get("managed", False))
-        self.assertFalse(output["skill_installed"])
-
     def test_invalid_child_output_is_not_echoed(self) -> None:
         (self.repo / "tools" / "manage_prompt.py").write_text(
             "import sys\nprint('fixture-sensitive-config')\nprint('fixture-sensitive-auth', file=sys.stderr)\nraise SystemExit(1)\n", encoding="utf-8"
@@ -244,6 +224,26 @@ class CombinedInstallerTest(unittest.TestCase):
         self.assertFalse(self.profile.exists())
         self.assertFalse(self.skill.exists())
 
+
+    def test_doctor_still_reports_managed_skill_as_installed_when_modified(self) -> None:
+        """A locally edited but still managed Skill is installed, not missing."""
+        self.write_config()
+        self.install()
+        (self.skill / "SKILL.md").write_text("Locally edited Skill.\n", encoding="utf-8")
+        result, output = self.run_cli("--doctor")
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(output["components"]["skill"]["status"], "modified")
+        self.assertTrue(output["components"]["skill"]["managed"])
+        self.assertTrue(output["skill_installed"])
+
+    def test_doctor_does_not_report_unmanaged_skill_as_installed(self) -> None:
+        self.skill.mkdir(parents=True)
+        (self.skill / "SKILL.md").write_text("User-owned Skill.\n", encoding="utf-8")
+        result, output = self.run_cli("--doctor")
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(output["components"]["skill"]["status"], "modified")
+        self.assertFalse(output["components"]["skill"].get("managed", False))
+        self.assertFalse(output["skill_installed"])
 
     def test_doctor_human_output_surfaces_available_updates(self) -> None:
         self.write_config()

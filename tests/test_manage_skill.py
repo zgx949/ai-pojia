@@ -252,16 +252,6 @@ class ManageSkillCLITest(unittest.TestCase):
         self.assert_success(self.run_cli("uninstall", "--dry-run"))
         self.assertEqual(snapshot(self.root), before)
 
-    def test_doctor_is_read_only_when_missing_or_installed(self) -> None:
-        before = snapshot(self.root)
-        self.assert_success(self.run_cli("doctor"))
-        self.assertEqual(snapshot(self.root), before)
-        self.install()
-        before = snapshot(self.root)
-        self.assert_success(self.run_cli("doctor"))
-        self.assertEqual(snapshot(self.root), before)
-
-
     def test_doctor_distinguishes_managed_from_unmanaged_modified_install(self) -> None:
         self.install()
         (self.target / "SKILL.md").write_bytes(b"Locally edited.\n")
@@ -278,6 +268,16 @@ class ManageSkillCLITest(unittest.TestCase):
         data = json.loads(unmanaged.stdout)
         self.assertEqual(data["status"], "modified")
         self.assertFalse(data.get("managed", False))
+
+    def test_doctor_is_read_only_when_missing_or_installed(self) -> None:
+        before = snapshot(self.root)
+        self.assert_success(self.run_cli("doctor"))
+        self.assertEqual(snapshot(self.root), before)
+        self.install()
+        before = snapshot(self.root)
+        self.assert_success(self.run_cli("doctor"))
+        self.assertEqual(snapshot(self.root), before)
+
 
     def test_doctor_human_output_reports_available_update(self) -> None:
         self.install()
