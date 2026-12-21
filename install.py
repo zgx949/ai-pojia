@@ -166,6 +166,8 @@ def main(argv: Optional[list[str]] = None) -> int:
         print(json.dumps(output, ensure_ascii=False, sort_keys=True))
     else:
         print(output["message"])
+        if output.get("error"):
+            print("错误：{}".format(output["error"]))
         for component, data in output["components"].items():
             print("{}：{}".format(LABELS[component], data.get("error", data.get("message", data["status"]))))
         if args.action == "doctor":

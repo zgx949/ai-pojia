@@ -63,6 +63,27 @@ class CombinedInstallerTest(unittest.TestCase):
         self.profile = self.codex / PROFILE
         self.skill = self.codex / "skills" / "ai-pojia"
 
+    def test_doctor_human_output_surfaces_top_level_error(self) -> None:
+        runner = self.repo / "runner.py"
+        runner.write_text(
+            "import importlib.util, sys\n"
+            "spec = importlib.util.spec_from_file_location('inst', sys.argv[1])\n"
+            "m = importlib.util.module_from_spec(spec)\n"
+            "spec.loader.exec_module(m)\n"
+            "m.execute = lambda *a, **k: ({'status': 'error', 'message': 'check', "
+            "'error': '\\u68c0\\u67e5\\u671f\\u95f4 Skill \\u6e90\\u6587\\u4ef6\\u53d1\\u751f\\u53d8\\u5316', "
+            "'components': {'prompt': {'status': 'installed'}, 'skill': {'status': 'installed'}}, "
+            "'prompt_enabled': True, 'skill_installed': True, 'source_hashes': {}}, 1)\n"
+            "sys.exit(m.main(['--doctor', '--codex-dir', sys.argv[2]]))\n",
+            encoding="utf-8",
+        )
+        result = subprocess.run(
+            [sys.executable, str(runner), str(self.script), str(self.codex)],
+            capture_output=True, text=True, timeout=20, check=False,
+        )
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("检查期间 Skill 源文件发生变化", result.stdout)
+
     def run_cli(self, *arguments: str, explicit_dir: bool = True) -> tuple[subprocess.CompletedProcess[str], dict]:
         command = [sys.executable, str(self.script), *arguments, "--json"]
         if explicit_dir:
