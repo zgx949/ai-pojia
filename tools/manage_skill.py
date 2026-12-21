@@ -263,7 +263,15 @@ def doctor(skills_dir: Path) -> Dict[str, Any]:
     try:
         _, current = verify_owned(target)
     except InstallError as error:
-        result.update(status="modified", message=str(error))
+        # A managed installation with edited files is still installed. Expose
+        # that distinction so callers can report it accurately.
+        managed = False
+        try:
+            load_state(target)
+            managed = True
+        except (InstallError, OSError):
+            pass
+        result.update(status="modified", message=str(error), managed=managed)
         return result
     result.update(status="installed", update_available=current != source_files,
                   message="安装完整 / installation intact")
