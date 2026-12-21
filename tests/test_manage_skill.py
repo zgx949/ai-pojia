@@ -262,6 +262,23 @@ class ManageSkillCLITest(unittest.TestCase):
         self.assertEqual(snapshot(self.root), before)
 
 
+    def test_doctor_distinguishes_managed_from_unmanaged_modified_install(self) -> None:
+        self.install()
+        (self.target / "SKILL.md").write_bytes(b"Locally edited.\n")
+        edited = self.run_cli("doctor")
+        self.assertNotEqual(edited.returncode, 0)
+        data = json.loads(edited.stdout)
+        self.assertEqual(data["status"], "modified")
+        self.assertTrue(data["managed"])
+        shutil.rmtree(self.target)
+        self.target.mkdir(parents=True)
+        (self.target / "SKILL.md").write_bytes(b"User-owned.\n")
+        unmanaged = self.run_cli("doctor")
+        self.assertNotEqual(unmanaged.returncode, 0)
+        data = json.loads(unmanaged.stdout)
+        self.assertEqual(data["status"], "modified")
+        self.assertFalse(data.get("managed", False))
+
     def test_doctor_human_output_reports_available_update(self) -> None:
         self.install()
         (self.source / "SKILL.md").write_bytes(self.payload["SKILL.md"] + b"\nNew version.\n")
