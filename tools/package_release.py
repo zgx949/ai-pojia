@@ -42,6 +42,10 @@ def build(output_dir: Path) -> dict[str, object]:
         raise ValueError("invalid release identity")
     output_dir.mkdir(parents=True, exist_ok=True)
     archive = output_dir / f"{name}-v{version}.zip"
+    # The checksum is written in text mode below, which follows symlinks.
+    # Refuse a pre-placed link so packaging cannot overwrite an unrelated file.
+    if archive.with_suffix(archive.suffix + ".sha256").is_symlink():
+        raise ValueError(f"拒绝写入符号链接校验文件 / refusing symlinked checksum: {archive.name}.sha256")
     descriptor, temp_name = tempfile.mkstemp(prefix=".ai-pojia-", suffix=".zip", dir=output_dir)
     os.close(descriptor)
     temporary = Path(temp_name)

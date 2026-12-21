@@ -36,6 +36,29 @@ def snapshot(root: Path) -> dict[str, tuple[str, bytes | str]]:
     return result
 
 
+class PackageReleaseSymlinkTest(unittest.TestCase):
+    def test_checksum_refuses_preplaced_symlink(self) -> None:
+        temporary = tempfile.TemporaryDirectory(prefix="ai-pojia-release-test-")
+        self.addCleanup(temporary.cleanup)
+        root = Path(temporary.name)
+        out = root / "dist"
+        out.mkdir()
+        victim = root / "victim.txt"
+        victim.write_text("keep me\n", encoding="utf-8")
+        try:
+            version = json.loads((PROJECT_ROOT / "plugin.json").read_text(encoding="utf-8"))["version"]
+            (out / f"ai-pojia-v{version}.zip.sha256").symlink_to(victim)
+        except (OSError, NotImplementedError) as error:
+            self.skipTest(f"Symlinks are unavailable: {error}")
+        result = subprocess.run(
+            [sys.executable, str(PROJECT_ROOT / "tools" / "package_release.py"),
+             "--output-dir", str(out)],
+            capture_output=True, text=True, timeout=30, check=False,
+        )
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(victim.read_text(encoding="utf-8"), "keep me\n")
+
+
 class ManageSkillCLITest(unittest.TestCase):
     def setUp(self) -> None:
         self.temporary = tempfile.TemporaryDirectory(prefix="ai-pojia-test-")
