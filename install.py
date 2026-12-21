@@ -123,7 +123,7 @@ def execute(action: str, codex_dir: Path, dry_run: bool = False) -> tuple[dict[s
             output.update(status="partial" if output["completed_components"] else "error",
                           failed_component=component, recovery_commands=recovery_actions(codex_dir, action),
                           message="{}处理失败；已完成的组件保持当前状态，未自动回滚。".format(LABELS[component]))
-            if action == "install" and "prompt" in output["completed_components"]:
+            if action == "install" and "prompt" in output["changed_components"]:
                 output["recovery_commands"].append({
                     "description": "如需关闭已加载提示词，恢复最初记录的指令字段（不会回到本次更新前的提示词版本）",
                     "argv": child_command("prompt", "uninstall", codex_dir),
