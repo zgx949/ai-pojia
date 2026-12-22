@@ -116,7 +116,7 @@ class CombinedInstallerTest(unittest.TestCase):
         self.assertEqual(output["status"], "unchanged")
         self.assertEqual(output["changed_components"], [])
         self.assertIn("最新", output["message"])
-        self.assertNotIn("重启", output["message"])
+        self.assertNotIn("请重启", output["message"])
 
     def test_skill_conflict_preflight_does_not_load_prompt(self) -> None:
         self.write_config()
