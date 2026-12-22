@@ -130,7 +130,11 @@ def execute(action: str, codex_dir: Path, dry_run: bool = False) -> tuple[dict[s
                 })
             return output, 1
         if not dry_run:
-            output["completed_components"].append(component)
+            # "missing" means the component was not installed, so nothing was
+            # completed; counting it would turn a failed uninstall into a
+            # misleading "partial" result that claims a component succeeded.
+            if data["status"] != "missing":
+                output["completed_components"].append(component)
             if data["status"] in {"installed", "updated", "removed"}:
                 output["changed_components"].append(component)
     if dry_run:
