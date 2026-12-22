@@ -284,6 +284,68 @@ class ManagePromptCLITest(unittest.TestCase):
         if self.config.exists():
             self.assertIsNone(root_instruction(self.config.read_text(encoding="utf-8")))
 
+    def test_install_rebuilds_deleted_config_from_baseline(self) -> None:
+        """A deleted config.toml must be rebuilt instead of permanently blocking install."""
+        self.write_config(PROVIDER_CONFIG)
+        self.install()
+        self.config.unlink()
+        result = self.assert_success(self.run_cli("install"))
+        self.assertEqual(result["status"], "updated")
+        self.assertTrue(result["repaired"])
+        self.assert_active_target()
+        if tomllib is not None:
+            parsed = tomllib.loads(self.config.read_text(encoding="utf-8"))
+            self.assertEqual(parsed["model_provider"], "fixture-provider")
+        self.assert_success(self.run_cli("uninstall"))
+        self.assertEqual(self.config.read_text(encoding="utf-8"), PROVIDER_CONFIG)
+
+    def test_install_rebuilds_deleted_config_when_profile_is_also_missing(self) -> None:
+        """Both managed files deleted: state alone must not block a fresh repair."""
+        self.write_config(PROVIDER_CONFIG)
+        self.install()
+        self.config.unlink()
+        self.target.unlink()
+        result = self.assert_success(self.run_cli("install"))
+        self.assertEqual(result["status"], "updated")
+        self.assertTrue(result["repaired"])
+        self.assertEqual(self.target.read_text(encoding="utf-8"), FIXTURE_PROMPT)
+        self.assert_active_target()
+        self.assert_success(self.run_cli("uninstall"))
+        self.assertEqual(self.config.read_text(encoding="utf-8"), PROVIDER_CONFIG)
+
+    def test_install_rebuilds_deleted_config_without_baseline_and_uninstall_still_works(self) -> None:
+        """Without the baseline, reset restore metadata so uninstall cannot deadlock."""
+        self.write_config(PROVIDER_CONFIG)
+        self.install()
+        self.config.unlink()
+        shutil.rmtree(self.backups)
+        result = self.assert_success(self.run_cli("install"))
+        self.assertTrue(result["repaired"])
+        self.assert_active_target()
+        self.assert_success(self.run_cli("uninstall"))
+        self.assertFalse(self.config.exists())
+        self.assertFalse(self.target.exists())
+        self.assertFalse(self.state.exists())
+
+    def test_install_dry_run_previews_deleted_config_repair_without_writing(self) -> None:
+        self.install()
+        self.config.unlink()
+        before = snapshot(self.root)
+        result = self.assert_success(self.run_cli("install", "--dry-run"))
+        self.assertEqual(result["status"], "dry_run")
+        self.assertTrue(result["repaired"])
+        self.assertEqual(snapshot(self.root), before)
+        self.assertFalse(self.config.exists())
+
+    def test_install_refuses_deleted_config_repair_when_prompt_was_edited(self) -> None:
+        self.install()
+        self.target.write_text("My local instruction edits.\n", encoding="utf-8")
+        self.config.unlink()
+        before = snapshot(self.root)
+        result = self.run_cli("install")
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(snapshot(self.root), before)
+
     def test_source_prompt_symlink_is_not_followed(self) -> None:
         external = self.root / "external-prompt.md"
         external.write_text(FIXTURE_PROMPT, encoding="utf-8")
