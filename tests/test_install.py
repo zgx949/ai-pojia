@@ -107,6 +107,17 @@ class CombinedInstallerTest(unittest.TestCase):
         self.assertEqual(snapshot(self.root), before)
         self.assertFalse(self.skill.exists())
 
+    def test_repeated_install_reports_unchanged_without_restart_hint(self) -> None:
+        """An idempotent install must not tell the user to restart for no change."""
+        self.write_config()
+        self.install()
+        result, output = self.run_cli()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(output["status"], "unchanged")
+        self.assertEqual(output["changed_components"], [])
+        self.assertIn("最新", output["message"])
+        self.assertNotIn("重启", output["message"])
+
     def test_skill_conflict_preflight_does_not_load_prompt(self) -> None:
         self.write_config()
         self.skill.mkdir(parents=True)

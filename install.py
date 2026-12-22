@@ -140,8 +140,11 @@ def execute(action: str, codex_dir: Path, dry_run: bool = False) -> tuple[dict[s
                       message="提示词已关闭，Skill 已卸载。")
     else:
         statuses = {data["status"] for data in output["components"].values()}
-        output.update(status="unchanged" if statuses == {"unchanged"} else "updated" if "updated" in statuses else "installed",
-                      message="提示词和 Skill 已安装。请重启 Codex 或新开会话。")
+        if statuses == {"unchanged"}:
+            output.update(status="unchanged", message="提示词和 Skill 已是最新，无需重启 Codex 或新开会话。")
+        else:
+            output.update(status="updated" if "updated" in statuses else "installed",
+                          message="提示词和 Skill 已安装。请重启 Codex 或新开会话。")
     return output, 0
 
 
