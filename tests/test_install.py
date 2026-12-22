@@ -225,6 +225,24 @@ class CombinedInstallerTest(unittest.TestCase):
         self.assertFalse(self.skill.exists())
 
 
+    def test_uninstall_failure_does_not_count_missing_prompt_as_completed(self) -> None:
+        """A prompt that was never installed must not make a failed uninstall 'partial'."""
+        self.write_config()
+        self.install()
+        subprocess.run(
+            [sys.executable, str(self.repo / "tools" / "manage_prompt.py"), "uninstall",
+             "--codex-dir", str(self.codex), "--json"],
+            cwd=self.repo, capture_output=True, text=True, timeout=30, check=True,
+        )
+        (self.skill / "SKILL.md").write_text("Locally edited Skill.\n", encoding="utf-8")
+        result, output = self.run_cli("--uninstall")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(output["components"]["prompt"]["status"], "missing")
+        self.assertEqual(output["status"], "error")
+        self.assertEqual(output["completed_components"], [])
+        self.assertEqual(output["changed_components"], [])
+        self.assertEqual(output["failed_component"], "skill")
+
     def test_doctor_human_output_surfaces_available_updates(self) -> None:
         self.write_config()
         self.install()
