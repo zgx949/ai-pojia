@@ -313,9 +313,66 @@ def result(action: str, root: Path) -> Dict[str, Any]:
     return {"action": action, "codex_dir": str(root), "profile": str(root / PROFILE)}
 
 
+def baseline_config(root: Path, state: Dict[str, Any]) -> Optional[bytes]:
+    """Return the install-time config only when the recorded backup still matches."""
+    if not state["config_before_existed"]:
+        return None
+    try:
+        directory(root / BACKUPS)
+        baseline = root / BACKUPS / state["baseline_backup"]
+        directory(baseline)
+        restored = read_regular(baseline / "config.toml")
+    except (PromptError, OSError):
+        return None
+    if restored is None or digest(restored) != state["config_before_sha256"]:
+        return None
+    return restored
+
+
+def repair_missing_config(root: Path, source: bytes, dry_run: bool) -> Optional[Dict[str, Any]]:
+    """Rebuild a deleted config.toml for an existing managed install.
+
+    Deleting config.toml removes the only place the instruction switch lived,
+    so there is no user content to preserve. Rebuild from the validated
+    baseline when available; otherwise reset the restore metadata so a later
+    uninstall cannot block on a baseline that no longer exists.
+    """
+    before = snapshot(root)
+    state = read_state(root)
+    if not state or before["config.toml"] is not None:
+        return None
+    profile = before[PROFILE]
+    if profile is not None and digest(profile) != state["prompt_sha256"]:
+        raise PromptError("已安装提示词被修改，未覆盖或删除")
+    base = baseline_config(root, state)
+    new_state = dict(state)
+    if base is None and state["config_before_existed"]:
+        base = b""
+        new_state.update(config_before_existed=False, baseline_backup=None,
+                         config_before_sha256=digest(b""), original_field=None)
+    new_config = replace_field((base or b"").decode("utf-8"), managed_line(root)).encode("utf-8")
+    new_state["prompt_sha256"] = digest(source)
+    new_state["clean_config_sha256"] = digest(new_config)
+    directory(root / BACKUPS, absent_ok=True)
+    if dry_run:
+        return dict(result("install", root), status="dry_run", source_sha256=digest(source), repaired=True)
+    with locked(root):
+        if snapshot(root) != before:
+            raise PromptError("操作期间文件发生变化，未写入")
+        saved = backup(root, before)
+        after = {PROFILE: source, "config.toml": new_config,
+                 STATE: (json.dumps(new_state, ensure_ascii=False, indent=2) + "\n").encode("utf-8")}
+        apply_transaction(root, before, after)
+    return dict(result("install", root), status="updated", source_sha256=digest(source),
+                backup=str(root / BACKUPS / saved), repaired=True)
+
+
 def install(root: Path, dry_run: bool = False) -> Dict[str, Any]:
     directory(root, absent_ok=True)
     source = source_bytes()
+    repaired_result = repair_missing_config(root, source, dry_run)
+    if repaired_result is not None:
+        return repaired_result
     before = snapshot(root)
     state = read_state(root)
     raw_config = before["config.toml"]
