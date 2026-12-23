@@ -41,6 +41,14 @@ def build(output_dir: Path) -> dict[str, object]:
     if name != "ai-pojia" or not isinstance(version, str) or not version or any(c not in "0123456789.-abcdefghijklmnopqrstuvwxyz" for c in version):
         raise ValueError("invalid release identity")
     output_dir.mkdir(parents=True, exist_ok=True)
+    # The archive is replaced before the checksum is written. Refuse an
+    # unusable checksum target up front so a failed checksum write cannot
+    # leave a freshly built archive paired with a stale checksum.
+    checksum_target = output_dir / f"{name}-v{version}.zip.sha256"
+    if checksum_target.is_symlink() or checksum_target.is_dir():
+        raise ValueError(f"拒绝写入符号链接或目录校验文件 / refusing symlinked or directory checksum: {checksum_target.name}")
+    if checksum_target.exists() and not os.access(checksum_target, os.W_OK):
+        raise ValueError(f"校验文件不可写 / checksum file is not writable: {checksum_target.name}")
     archive = output_dir / f"{name}-v{version}.zip"
     descriptor, temp_name = tempfile.mkstemp(prefix=".ai-pojia-", suffix=".zip", dir=output_dir)
     os.close(descriptor)
