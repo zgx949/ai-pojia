@@ -275,5 +275,44 @@ class ManageSkillCLITest(unittest.TestCase):
         self.assertEqual(snapshot(self.root), before)
 
 
+class PackageReleaseChecksumPreflightTest(unittest.TestCase):
+    def _build(self, out: Path) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            [sys.executable, str(PROJECT_ROOT / "tools" / "package_release.py"),
+             "--output-dir", str(out)],
+            capture_output=True, text=True, timeout=30, check=False,
+        )
+
+    def test_checksum_directory_keeps_existing_archive(self) -> None:
+        version = json.loads((PROJECT_ROOT / "plugin.json").read_text(encoding="utf-8"))["version"]
+        with tempfile.TemporaryDirectory(prefix="ai-pojia-release-test-") as td:
+            out = Path(td) / "dist"
+            out.mkdir()
+            archive = out / f"ai-pojia-v{version}.zip"
+            checksum = out / f"ai-pojia-v{version}.zip.sha256"
+            archive.write_bytes(b"existing archive")
+            checksum.mkdir()
+            result = self._build(out)
+            self.assertNotEqual(result.returncode, 0, result.stdout)
+            self.assertEqual(archive.read_bytes(), b"existing archive")
+
+    def test_readonly_checksum_keeps_existing_archive(self) -> None:
+        version = json.loads((PROJECT_ROOT / "plugin.json").read_text(encoding="utf-8"))["version"]
+        with tempfile.TemporaryDirectory(prefix="ai-pojia-release-test-") as td:
+            out = Path(td) / "dist"
+            out.mkdir()
+            archive = out / f"ai-pojia-v{version}.zip"
+            checksum = out / f"ai-pojia-v{version}.zip.sha256"
+            archive.write_bytes(b"existing archive")
+            checksum.write_bytes(b"stale checksum\n")
+            os.chmod(checksum, 0o444)
+            try:
+                result = self._build(out)
+                self.assertNotEqual(result.returncode, 0, result.stdout)
+                self.assertEqual(archive.read_bytes(), b"existing archive")
+            finally:
+                os.chmod(checksum, 0o644)
+
+
 if __name__ == "__main__":
     unittest.main()
