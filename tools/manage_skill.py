@@ -297,7 +297,10 @@ def doctor(skills_dir: Path) -> Dict[str, Any]:
         result.update(status="missing", message="源文件有效，Skill 尚未安装 / source valid; not installed")
         return result
     if adoptable(target, source_files):
-        result.update(status="modified", adoptable=True,
+        # The payload is byte-identical to our managed install; only the marker
+        # was lost. Report it as managed so callers (install.py --doctor) still
+        # recognize the Skill as installed, matching the edited-but-managed case.
+        result.update(status="modified", adoptable=True, managed=True,
                       message="安装状态文件丢失，重新运行安装可接管 / install state missing; rerun install to adopt")
         return result
     try:

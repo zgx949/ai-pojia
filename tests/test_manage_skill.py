@@ -208,6 +208,7 @@ class ManageSkillCLITest(unittest.TestCase):
         output = json.loads(result.stdout)
         self.assertEqual(output["status"], "modified")
         self.assertTrue(output["adoptable"])
+        self.assertTrue(output["managed"])
 
     def test_edited_installed_file_blocks_update_and_uninstall(self) -> None:
         self.install()
