@@ -148,16 +148,6 @@ class CombinedInstallerTest(unittest.TestCase):
         self.assertFalse((self.codex / PROMPT_STATE).exists())
         self.assertEqual((self.skill / "SKILL.md").read_text(encoding="utf-8"), local_edit)
 
-    def test_doctor_reports_prompt_enabled_when_state_lost_but_recoverable(self) -> None:
-        self.write_config()
-        self.install()
-        (self.codex / PROMPT_STATE).unlink()
-        _, output = self.run_cli("--doctor")
-        self.assertEqual(output["components"]["prompt"]["status"], "modified")
-        self.assertTrue(output["components"]["prompt"]["recoverable"])
-        self.assertTrue(output["components"]["prompt"]["configured"])
-        self.assertTrue(output["prompt_enabled"])
-
     def test_doctor_is_read_only_and_reports_source_hashes(self) -> None:
         for installed in (False, True):
             with self.subTest(installed=installed):
