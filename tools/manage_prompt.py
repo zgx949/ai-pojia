@@ -67,6 +67,29 @@ def read_regular(path: Path) -> Optional[bytes]:
     return path.read_bytes()
 
 
+def leftover_managed_config(root: Path, before: Dict[str, Optional[bytes]]) -> Optional[bytes]:
+    """Return config with the managed field removed when state and profile are gone.
+
+    Losing the state file and deleting the managed profile can leave the
+    installer's exact instruction line behind in config.toml. That line is not
+    a user preference: it points at the managed profile path we recreate or
+    reclaim. Recording it as ``original_field`` would make uninstall restore the
+    managed line after deleting the profile, leaving a dangling reference.
+    """
+    if before[PROFILE] is not None:
+        return None
+    config = before["config.toml"]
+    if config is None:
+        return None
+    try:
+        text = config.decode("utf-8")
+        if current_field(text) != managed_line(root):
+            return None
+        return replace_field(text, None).encode("utf-8")
+    except (PromptError, UnicodeError, ValueError):
+        return None
+
+
 def atomic_write_bytes(path: Path, data: bytes) -> None:
     """Adapted upstream atomic writer; binary mode also preserves Windows CRLF."""
     if path.is_symlink():
@@ -399,6 +422,14 @@ def install(root: Path, dry_run: bool = False) -> Dict[str, Any]:
             "installed_at": datetime.now(timezone.utc).isoformat(),
         }
         new_state["prompt_sha256"] = digest(source)
+        if state is None:
+            cleaned = leftover_managed_config(root, before)
+            if cleaned is not None:
+                # Keep the install-time baseline free of our own leftover line
+                # so a later uninstall cannot restore a dangling reference.
+                atomic_write_bytes(root / BACKUPS / saved / "config.toml", cleaned)
+                new_state["original_field"] = None
+                new_state["config_before_sha256"] = digest(cleaned)
         after = {PROFILE: source, "config.toml": new_config,
                  STATE: (json.dumps(new_state, ensure_ascii=False, indent=2) + "\n").encode("utf-8")}
         apply_transaction(root, before, after)
@@ -410,6 +441,18 @@ def uninstall(root: Path, dry_run: bool = False) -> Dict[str, Any]:
     directory(root, absent_ok=True)
     before = snapshot(root)
     state = read_state(root)
+    if not state and before[PROFILE] is None:
+        cleaned = leftover_managed_config(root, before)
+        if cleaned is not None:
+            if dry_run:
+                return dict(result("uninstall", root), status="dry_run", recovered=True)
+            with locked(root):
+                if snapshot(root) != before:
+                    raise PromptError("操作期间文件发生变化，未写入")
+                saved = backup(root, before)
+                apply_transaction(root, before, {"config.toml": cleaned, PROFILE: None, STATE: None})
+            return dict(result("uninstall", root), status="removed", recovered=True,
+                        backup=str(root / BACKUPS / saved))
     if not state:
         if before[PROFILE] is None:
             return dict(result("uninstall", root), status="missing")
@@ -458,6 +501,20 @@ def doctor(root: Path) -> Dict[str, Any]:
     status = result("doctor", root)
     status.update(source_sha256=digest(source), source=str(SOURCE), python=sys.version.split()[0],
                   verification="configuration-only")
+    if not state and read_regular(root / PROFILE) is None:
+        try:
+            config = read_regular(root / "config.toml")
+        except PromptError:
+            config = None
+        if config is not None:
+            try:
+                dangling = current_field(config.decode("utf-8")) == managed_line(root)
+            except (PromptError, UnicodeError, ValueError):
+                dangling = False
+            if dangling:
+                status.update(status="modified", configured=False,
+                              error="配置仍指向缺失的受管提示词；运行卸载可清除残留字段")
+                return status
     if not state:
         profile = read_regular(root / PROFILE)
         if profile is not None:
