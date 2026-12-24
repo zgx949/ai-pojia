@@ -474,6 +474,7 @@ class ManagePromptCLITest(unittest.TestCase):
         output = json.loads(result.stdout)
         self.assertEqual(output["status"], "modified")
         self.assertEqual(output["repair"], "reinstall")
+        self.assertTrue(output["configured"])
 
 
     def test_doctor_human_output_reports_available_update(self) -> None:

@@ -414,7 +414,7 @@ def doctor(root: Path) -> Dict[str, Any]:
         try:
             config = read_regular(root / "config.toml")
             profile = read_regular(root / PROFILE)
-            if config is not None and profile is not None:
+            if config is not None:
                 configured = current_field(config.decode("utf-8")) == state["managed_line"]
         except (PromptError, UnicodeError, ValueError):
             configured = False
