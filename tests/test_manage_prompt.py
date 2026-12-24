@@ -296,6 +296,49 @@ class ManagePromptCLITest(unittest.TestCase):
         self.assertIn("卸载", result.stdout)
         self.assertEqual(snapshot(self.root), before)
 
+    def test_alias_install_recovers_without_state_via_canonical_path(self) -> None:
+        """State-less recovery must recognize alias spellings of the managed line."""
+        self.write_config(PROVIDER_CONFIG)
+        alias_root = self.root / "alias-root"
+        self.symlink(alias_root, self.root, directory=True)
+        alias_codex = alias_root / self.codex.name
+        self.assert_success(self.run_cli("install", codex_dir=alias_codex))
+
+        # State file lost only: doctor reports recoverable, uninstall reclaims.
+        self.state.unlink()
+        doctor = self.run_cli("doctor")
+        self.assertEqual(doctor.returncode, 1, doctor.stdout + doctor.stderr)
+        self.assertTrue(json.loads(doctor.stdout)["recoverable"])
+        removed = self.assert_success(self.run_cli("uninstall"))
+        self.assertEqual(removed["status"], "removed")
+        self.assertTrue(removed["recovered"])
+        self.assertIsNone(root_instruction(self.config.read_text(encoding="utf-8")))
+        self.assertFalse(self.target.exists())
+        self.assertFalse(self.state.exists())
+
+        # State and profile lost: doctor flags the dangling field, uninstall cleans it.
+        self.assert_success(self.run_cli("install", codex_dir=alias_codex))
+        self.state.unlink()
+        self.target.unlink()
+        doctor = self.run_cli("doctor")
+        self.assertEqual(doctor.returncode, 1, doctor.stdout + doctor.stderr)
+        self.assertIn("配置仍指向缺失的受管提示词", json.loads(doctor.stdout)["error"])
+        removed = self.assert_success(self.run_cli("uninstall"))
+        self.assertEqual(removed["status"], "removed")
+        self.assertTrue(removed["recovered"])
+        self.assertIsNone(root_instruction(self.config.read_text(encoding="utf-8")))
+
+        # State and profile lost: reinstall must not record the managed line as original.
+        self.assert_success(self.run_cli("install", codex_dir=alias_codex))
+        self.state.unlink()
+        self.target.unlink()
+        self.assert_success(self.run_cli("install"))
+        self.assertIsNone(json.loads(self.state.read_text(encoding="utf-8"))["original_field"])
+        removed = self.assert_success(self.run_cli("uninstall"))
+        self.assertEqual(removed["status"], "removed")
+        self.assertEqual(self.config.read_text(encoding="utf-8"), PROVIDER_CONFIG)
+
+
     def test_unmanaged_same_named_prompt_is_not_overwritten(self) -> None:
         self.write_config(PROVIDER_CONFIG)
         self.target.write_text("Not installed by this project.\n", encoding="utf-8")
@@ -600,48 +643,6 @@ class ManagePromptCLITest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("Update available", result.stdout)
         self.assertEqual(snapshot(self.root), before)
-
-    def test_alias_install_recovers_without_state_via_canonical_path(self) -> None:
-        """State-less recovery must recognize alias spellings of the managed line."""
-        self.write_config(PROVIDER_CONFIG)
-        alias_root = self.root / "alias-root"
-        self.symlink(alias_root, self.root, directory=True)
-        alias_codex = alias_root / self.codex.name
-        self.assert_success(self.run_cli("install", codex_dir=alias_codex))
-
-        # State file lost only: doctor reports recoverable, uninstall reclaims.
-        self.state.unlink()
-        doctor = self.run_cli("doctor")
-        self.assertEqual(doctor.returncode, 1, doctor.stdout + doctor.stderr)
-        self.assertTrue(json.loads(doctor.stdout)["recoverable"])
-        removed = self.assert_success(self.run_cli("uninstall"))
-        self.assertEqual(removed["status"], "removed")
-        self.assertTrue(removed["recovered"])
-        self.assertIsNone(root_instruction(self.config.read_text(encoding="utf-8")))
-        self.assertFalse(self.target.exists())
-        self.assertFalse(self.state.exists())
-
-        # State and profile lost: doctor flags the dangling field, uninstall cleans it.
-        self.assert_success(self.run_cli("install", codex_dir=alias_codex))
-        self.state.unlink()
-        self.target.unlink()
-        doctor = self.run_cli("doctor")
-        self.assertEqual(doctor.returncode, 1, doctor.stdout + doctor.stderr)
-        self.assertIn("配置仍指向缺失的受管提示词", json.loads(doctor.stdout)["error"])
-        removed = self.assert_success(self.run_cli("uninstall"))
-        self.assertEqual(removed["status"], "removed")
-        self.assertTrue(removed["recovered"])
-        self.assertIsNone(root_instruction(self.config.read_text(encoding="utf-8")))
-
-        # State and profile lost: reinstall must not record the managed line as original.
-        self.assert_success(self.run_cli("install", codex_dir=alias_codex))
-        self.state.unlink()
-        self.target.unlink()
-        self.assert_success(self.run_cli("install"))
-        self.assertIsNone(json.loads(self.state.read_text(encoding="utf-8"))["original_field"])
-        removed = self.assert_success(self.run_cli("uninstall"))
-        self.assertEqual(removed["status"], "removed")
-        self.assertEqual(self.config.read_text(encoding="utf-8"), PROVIDER_CONFIG)
 
 
 if __name__ == "__main__":
