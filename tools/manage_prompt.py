@@ -409,20 +409,23 @@ def doctor(root: Path) -> Dict[str, Any]:
     try:
         verify_managed(root, state)
     except PromptError as error:
+        configured = False
+        profile = config = None
         try:
-            profile = read_regular(root / PROFILE)
             config = read_regular(root / "config.toml")
-        except PromptError:
-            profile, config = None, None
-        if profile is None and config is not None:
-            try:
-                if current_field(config.decode("utf-8")) == state["managed_line"]:
-                    status.update(status="modified", configured=False, repair="reinstall",
-                                  error="受管提示词缺失；重新运行安装即可修复")
-                    return status
-            except (UnicodeError, ValueError):
-                pass
-        status.update(status="modified", configured=False, error=str(error))
+            profile = read_regular(root / PROFILE)
+            if config is not None and profile is not None:
+                configured = current_field(config.decode("utf-8")) == state["managed_line"]
+        except (PromptError, UnicodeError, ValueError):
+            configured = False
+        if profile is None and config is not None and configured:
+            # The config still points at our managed profile even though the
+            # profile file was deleted; configured stays true and install can
+            # repair it, matching the edited-but-managed case (#81).
+            status.update(status="modified", configured=True, repair="reinstall",
+                          error="受管提示词缺失；重新运行安装即可修复")
+            return status
+        status.update(status="modified", configured=configured, error=str(error))
         return status
     status.update(status="installed", configured=True, update_available=state["prompt_sha256"] != digest(source))
     return status
