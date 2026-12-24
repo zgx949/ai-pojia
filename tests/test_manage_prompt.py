@@ -254,6 +254,47 @@ class ManagePromptCLITest(unittest.TestCase):
         self.state.write_text("[]\n", encoding="utf-8")
         self.assert_mutations_refuse_without_writes()
 
+    def test_uninstall_recovers_when_state_file_was_lost(self) -> None:
+        """A lost state file must not strand our own profile and instruction field."""
+        self.write_config(PROVIDER_CONFIG)
+        self.install()
+        self.state.unlink()
+        result = self.assert_success(self.run_cli("uninstall"))
+        self.assertEqual(result["status"], "removed")
+        self.assertTrue(result["recovered"])
+        self.assertFalse(self.target.exists())
+        self.assertEqual(self.config.read_text(encoding="utf-8"), PROVIDER_CONFIG)
+
+    def test_state_recovery_dry_run_writes_nothing(self) -> None:
+        self.install()
+        self.state.unlink()
+        before = snapshot(self.root)
+        result = self.assert_success(self.run_cli("uninstall", "--dry-run"))
+        self.assertEqual(result["status"], "dry_run")
+        self.assertTrue(result["recovered"])
+        self.assertEqual(snapshot(self.root), before)
+
+    def test_lost_state_still_refuses_an_edited_profile(self) -> None:
+        """Recovery needs the profile to match the packaged prompt byte for byte."""
+        self.install()
+        self.target.write_text("My local instruction edits.\n", encoding="utf-8")
+        self.state.unlink()
+        before = snapshot(self.root)
+        for command in ("install", "uninstall"):
+            with self.subTest(command=command):
+                result = self.run_cli(command)
+                self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertEqual(snapshot(self.root), before)
+
+    def test_install_points_to_uninstall_when_state_is_lost(self) -> None:
+        self.install()
+        self.state.unlink()
+        before = snapshot(self.root)
+        result = self.run_cli("install")
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("卸载", result.stdout)
+        self.assertEqual(snapshot(self.root), before)
+
     def test_unmanaged_same_named_prompt_is_not_overwritten(self) -> None:
         self.write_config(PROVIDER_CONFIG)
         self.target.write_text("Not installed by this project.\n", encoding="utf-8")
