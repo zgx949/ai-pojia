@@ -83,7 +83,9 @@ def leftover_managed_config(root: Path, before: Dict[str, Optional[bytes]]) -> O
         return None
     try:
         text = config.decode("utf-8")
-        if current_field(text) != managed_line(root):
+        # Accept alias spellings of this installation's path, matching
+        # managed_line_matches_root used for state validation.
+        if not managed_line_matches_root(current_field(text), root):
             return None
         return replace_field(text, None).encode("utf-8")
     except (PromptError, UnicodeError, ValueError):
@@ -317,7 +319,7 @@ def recoverable_without_state(root: Path, config: Optional[bytes], profile: Opti
     if config is None or profile is None:
         return False
     try:
-        if current_field(config.decode("utf-8")) != managed_line(root):
+        if not managed_line_matches_root(current_field(config.decode("utf-8")), root):
             return False
         return digest(profile) == digest(source_bytes())
     except (PromptError, UnicodeError, ValueError):
@@ -508,7 +510,7 @@ def doctor(root: Path) -> Dict[str, Any]:
             config = None
         if config is not None:
             try:
-                dangling = current_field(config.decode("utf-8")) == managed_line(root)
+                dangling = managed_line_matches_root(current_field(config.decode("utf-8")), root)
             except (PromptError, UnicodeError, ValueError):
                 dangling = False
             if dangling:
