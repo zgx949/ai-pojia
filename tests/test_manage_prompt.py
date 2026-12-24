@@ -172,6 +172,25 @@ class ManagePromptCLITest(unittest.TestCase):
             self.assertEqual(parsed["profiles"]["review"]["model_instructions_file"], "profile-owned.md")
             self.assertEqual(parsed["model_providers"]["fixture-provider"]["base_url"], "https://example.invalid/v1")
 
+    def test_doctor_reports_whether_config_still_points_to_managed_profile(self) -> None:
+        self.install()
+        self.target.write_text("Locally modified.\n", encoding="utf-8")
+        edited = json.loads(self.run_cli("doctor").stdout)
+        self.assertEqual(edited["status"], "modified")
+        self.assertTrue(edited["configured"])
+        self.config.write_text(
+            re.sub(
+                r"(?m)^\s*model_instructions_file\s*=.*$",
+                'model_instructions_file = "external-owner.md"',
+                self.config.read_text(encoding="utf-8"),
+                count=1,
+            ),
+            encoding="utf-8",
+        )
+        replaced = json.loads(self.run_cli("doctor").stdout)
+        self.assertEqual(replaced["status"], "modified")
+        self.assertFalse(replaced["configured"])
+
     def test_uninstall_restores_original_instruction_line_and_comment_exactly(self) -> None:
         original = "model_instructions_file = 'previous instructions.md' # original comment\n" + PROVIDER_CONFIG
         self.write_config(original)
@@ -412,14 +431,50 @@ class ManagePromptCLITest(unittest.TestCase):
         self.target.write_text("My local instruction edits.\n", encoding="utf-8")
         self.assert_mutations_refuse_without_writes()
 
-    def test_install_refuses_when_managed_profile_was_deleted(self) -> None:
-        """Install keeps its overwrite protection; uninstall is the recovery path."""
+    def test_install_repairs_a_deleted_managed_profile(self) -> None:
+        """A deleted profile holds no user content, so install can rewrite it."""
+        self.write_config(PROVIDER_CONFIG)
         self.install()
         self.target.unlink()
+        result = self.assert_success(self.run_cli("install"))
+        self.assertEqual(result["status"], "updated")
+        self.assertTrue(result["repaired"])
+        self.assertEqual(self.target.read_text(encoding="utf-8"), FIXTURE_PROMPT)
+        self.assert_active_target()
+
+    def test_profile_repair_dry_run_writes_nothing(self) -> None:
+        self.install()
+        self.target.unlink()
+        before = snapshot(self.root)
+        result = self.assert_success(self.run_cli("install", "--dry-run"))
+        self.assertEqual(result["status"], "dry_run")
+        self.assertEqual(snapshot(self.root), before)
+
+    def test_install_still_refuses_a_deleted_profile_with_a_changed_field(self) -> None:
+        """Repairing must not re-enable a field that another owner has since changed."""
+        self.install()
+        self.target.unlink()
+        changed = re.sub(
+            r"(?m)^\s*model_instructions_file\s*=.*$",
+            'model_instructions_file = "external-owner.md" # changed later',
+            self.config.read_text(encoding="utf-8"),
+            count=1,
+        )
+        self.config.write_text(changed, encoding="utf-8")
         before = snapshot(self.root)
         result = self.run_cli("install")
         self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual(snapshot(self.root), before)
+
+    def test_doctor_reports_a_deleted_profile_as_repairable(self) -> None:
+        self.install()
+        self.target.unlink()
+        result = self.run_cli("doctor")
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        output = json.loads(result.stdout)
+        self.assertEqual(output["status"], "modified")
+        self.assertEqual(output["repair"], "reinstall")
+        self.assertTrue(output["configured"])
 
 
     def test_doctor_human_output_reports_available_update(self) -> None:

@@ -321,10 +321,16 @@ def install(root: Path, dry_run: bool = False) -> Dict[str, Any]:
     raw_config = before["config.toml"]
     config = (raw_config or b"").decode("utf-8")
     previous = current_field(config)
+    repaired = False
     if state:
-        verify_managed(root, state)
-        if digest(source) == state["prompt_sha256"]:
-            return dict(result("install", root), status="unchanged", source_sha256=digest(source))
+        if before[PROFILE] is None and previous == state["managed_line"]:
+            # The managed prompt was deleted; there is nothing to preserve, so
+            # install can simply rewrite it instead of refusing.
+            repaired = True
+        else:
+            verify_managed(root, state)
+            if digest(source) == state["prompt_sha256"]:
+                return dict(result("install", root), status="unchanged", source_sha256=digest(source))
     elif before[PROFILE] is not None:
         raise PromptError("同名提示词不受本安装器管理，未覆盖")
     directory(root / BACKUPS, absent_ok=True)
@@ -350,7 +356,8 @@ def install(root: Path, dry_run: bool = False) -> Dict[str, Any]:
                  STATE: (json.dumps(new_state, ensure_ascii=False, indent=2) + "\n").encode("utf-8")}
         apply_transaction(root, before, after)
     return dict(result("install", root), status="updated" if state else "installed",
-                source_sha256=digest(source), backup=str(root / BACKUPS / saved))
+                source_sha256=digest(source), backup=str(root / BACKUPS / saved),
+                **(dict(repaired=True) if repaired else {}))
 
 
 def uninstall(root: Path, dry_run: bool = False) -> Dict[str, Any]:
@@ -402,7 +409,23 @@ def doctor(root: Path) -> Dict[str, Any]:
     try:
         verify_managed(root, state)
     except PromptError as error:
-        status.update(status="modified", configured=False, error=str(error))
+        configured = False
+        profile = config = None
+        try:
+            config = read_regular(root / "config.toml")
+            profile = read_regular(root / PROFILE)
+            if config is not None:
+                configured = current_field(config.decode("utf-8")) == state["managed_line"]
+        except (PromptError, UnicodeError, ValueError):
+            configured = False
+        if profile is None and config is not None and configured:
+            # The config still points at our managed profile even though the
+            # profile file was deleted; configured stays true and install can
+            # repair it, matching the edited-but-managed case (#81).
+            status.update(status="modified", configured=True, repair="reinstall",
+                          error="受管提示词缺失；重新运行安装即可修复")
+            return status
+        status.update(status="modified", configured=configured, error=str(error))
         return status
     status.update(status="installed", configured=True, update_available=state["prompt_sha256"] != digest(source))
     return status
