@@ -284,6 +284,104 @@ class ManagePromptCLITest(unittest.TestCase):
         if self.config.exists():
             self.assertIsNone(root_instruction(self.config.read_text(encoding="utf-8")))
 
+    def test_install_rebuilds_deleted_config_from_baseline(self) -> None:
+        """A deleted config.toml must be rebuilt instead of permanently blocking install."""
+        self.write_config(PROVIDER_CONFIG)
+        self.install()
+        self.config.unlink()
+        result = self.assert_success(self.run_cli("install"))
+        self.assertEqual(result["status"], "updated")
+        self.assertTrue(result["repaired"])
+        self.assert_active_target()
+        if tomllib is not None:
+            parsed = tomllib.loads(self.config.read_text(encoding="utf-8"))
+            self.assertEqual(parsed["model_provider"], "fixture-provider")
+        self.assert_success(self.run_cli("uninstall"))
+        self.assertEqual(self.config.read_text(encoding="utf-8"), PROVIDER_CONFIG)
+
+    def test_install_rebuilds_deleted_config_when_profile_is_also_missing(self) -> None:
+        """Both managed files deleted: state alone must not block a fresh repair."""
+        self.write_config(PROVIDER_CONFIG)
+        self.install()
+        self.config.unlink()
+        self.target.unlink()
+        result = self.assert_success(self.run_cli("install"))
+        self.assertEqual(result["status"], "updated")
+        self.assertTrue(result["repaired"])
+        self.assertEqual(self.target.read_text(encoding="utf-8"), FIXTURE_PROMPT)
+        self.assert_active_target()
+        self.assert_success(self.run_cli("uninstall"))
+        self.assertEqual(self.config.read_text(encoding="utf-8"), PROVIDER_CONFIG)
+
+    def test_install_rebuilds_deleted_config_without_baseline_and_uninstall_still_works(self) -> None:
+        """Without the baseline, reset restore metadata so uninstall cannot deadlock."""
+        self.write_config(PROVIDER_CONFIG)
+        self.install()
+        self.config.unlink()
+        shutil.rmtree(self.backups)
+        result = self.assert_success(self.run_cli("install"))
+        self.assertTrue(result["repaired"])
+        self.assert_active_target()
+        self.assert_success(self.run_cli("uninstall"))
+        self.assertFalse(self.config.exists())
+        self.assertFalse(self.target.exists())
+        self.assertFalse(self.state.exists())
+
+    def test_install_dry_run_previews_deleted_config_repair_without_writing(self) -> None:
+        self.install()
+        self.config.unlink()
+        before = snapshot(self.root)
+        result = self.assert_success(self.run_cli("install", "--dry-run"))
+        self.assertEqual(result["status"], "dry_run")
+        self.assertTrue(result["repaired"])
+        self.assertEqual(snapshot(self.root), before)
+        self.assertFalse(self.config.exists())
+
+    def test_install_refuses_deleted_config_repair_when_prompt_was_edited(self) -> None:
+        self.install()
+        self.target.write_text("My local instruction edits.\n", encoding="utf-8")
+        self.config.unlink()
+        before = snapshot(self.root)
+        result = self.run_cli("install")
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(snapshot(self.root), before)
+
+    def test_rebuild_deleted_config_preserves_recorded_alias_spelling(self) -> None:
+        """Rebuilding must reuse state['managed_line'] so alias installs stay consistent."""
+        import importlib.util
+
+        self.write_config(PROVIDER_CONFIG)
+        self.install()
+        alias_root = self.root / "alias-root"
+        self.symlink(alias_root, self.root, directory=True)
+        alias_codex = alias_root / self.codex.name
+        alias_line = "model_instructions_file = " + json.dumps(str(alias_codex / PROMPT_NAME), ensure_ascii=False)
+        state = json.loads(self.state.read_text(encoding="utf-8"))
+        state["managed_line"] = alias_line
+        self.config.unlink()
+
+        spec = importlib.util.spec_from_file_location("ai_pojia_prompt_alias", self.script)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        original_read_state = module.read_state
+        # Simulate the alias-aware state accepted by path-alias-normalization (#38)
+        # so this regression is meaningful even before #38 is merged.
+        module.read_state = lambda root: dict(state)
+        try:
+            result = module.repair_missing_config(self.codex, module.source_bytes(), False)
+        finally:
+            module.read_state = original_read_state
+        self.assertEqual(result["status"], "updated")
+        self.assertTrue(result["repaired"])
+        config_text = self.config.read_text(encoding="utf-8")
+        self.assertEqual(module.current_field(config_text), alias_line)
+        self.assertEqual(root_instruction(config_text), str(alias_codex / PROMPT_NAME))
+        self.assertEqual(json.loads(self.state.read_text(encoding="utf-8"))["managed_line"], alias_line)
+        if hasattr(module, "managed_line_matches_root"):
+            self.assertEqual(self.assert_success(self.run_cli("doctor"))["status"], "installed")
+            self.assert_success(self.run_cli("uninstall"))
+            self.assertEqual(self.config.read_text(encoding="utf-8"), PROVIDER_CONFIG)
+
     def test_source_prompt_symlink_is_not_followed(self) -> None:
         external = self.root / "external-prompt.md"
         external.write_text(FIXTURE_PROMPT, encoding="utf-8")
