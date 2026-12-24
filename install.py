@@ -93,7 +93,11 @@ def execute(action: str, codex_dir: Path, dry_run: bool = False) -> tuple[dict[s
                 okay = False
                 output["error"] = "检查期间 Skill 源文件发生变化，请重新检查。"
         enabled = bool(output["components"]["prompt"].get("configured", output["components"]["prompt"].get("loaded", False)))
-        skill_installed = output["components"]["skill"].get("status") == "installed"
+        skill = output["components"]["skill"]
+        # A managed Skill with locally edited files is still installed.
+        skill_installed = skill.get("status") == "installed" or (
+            skill.get("status") == "modified" and skill.get("managed", False)
+        )
         output.update(status="checked" if okay else "error", prompt_enabled=enabled, skill_installed=skill_installed,
                       message="只检查本地文件、配置与源文件摘要；未调用模型。")
         return output, 0 if okay else 1
