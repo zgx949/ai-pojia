@@ -67,6 +67,31 @@ def read_regular(path: Path) -> Optional[bytes]:
     return path.read_bytes()
 
 
+def leftover_managed_config(root: Path, before: Dict[str, Optional[bytes]]) -> Optional[bytes]:
+    """Return config with the managed field removed when state and profile are gone.
+
+    Losing the state file and deleting the managed profile can leave the
+    installer's exact instruction line behind in config.toml. That line is not
+    a user preference: it points at the managed profile path we recreate or
+    reclaim. Recording it as ``original_field`` would make uninstall restore the
+    managed line after deleting the profile, leaving a dangling reference.
+    """
+    if before[PROFILE] is not None:
+        return None
+    config = before["config.toml"]
+    if config is None:
+        return None
+    try:
+        text = config.decode("utf-8")
+        # Accept alias spellings of this installation's path, matching
+        # managed_line_matches_root used for state validation.
+        if not managed_line_matches_root(current_field(text), root):
+            return None
+        return replace_field(text, None).encode("utf-8")
+    except (PromptError, UnicodeError, ValueError):
+        return None
+
+
 def atomic_write_bytes(path: Path, data: bytes) -> None:
     """Adapted upstream atomic writer; binary mode also preserves Windows CRLF."""
     if path.is_symlink():
@@ -181,6 +206,37 @@ def managed_line(root: Path) -> str:
     return "model_instructions_file = " + json.dumps(str(root / PROFILE), ensure_ascii=False)
 
 
+def managed_line_matches_root(line: object, root: Path) -> bool:
+    """Accept the exact managed line or another spelling of the same directory.
+
+    The recorded line keeps the path spelling used at install time. The same
+    directory can be reached through a symlinked ancestor, ``..`` segments or
+    case differences (Windows), so aliases are compared by file identity
+    instead of string equality. A line pointing at any other directory is
+    still rejected.
+    """
+    if not isinstance(line, str):
+        return False
+    if line == managed_line(root):
+        return True
+    prefix = "model_instructions_file = "
+    if not line.startswith(prefix):
+        return False
+    try:
+        value = json.loads(line[len(prefix):])
+    except ValueError:
+        return False
+    if not isinstance(value, str) or not value:
+        return False
+    stored = Path(value)
+    if not stored.is_absolute() or stored.name != PROFILE:
+        return False
+    try:
+        return os.path.samefile(stored.parent, root)
+    except (OSError, ValueError):
+        return False
+
+
 def read_state(root: Path) -> Optional[Dict[str, Any]]:
     raw = read_regular(root / STATE)
     if raw is None:
@@ -196,7 +252,7 @@ def read_state(root: Path) -> Optional[Dict[str, Any]]:
         raise PromptError("提示词管理状态结构无效")
     if type(value["schema_version"]) is not int or value["schema_version"] != 1 or value["profile"] != PROFILE:
         raise PromptError("提示词管理状态版本或身份无效")
-    if type(value["config_before_existed"]) is not bool or value["managed_line"] != managed_line(root):
+    if type(value["config_before_existed"]) is not bool or not managed_line_matches_root(value["managed_line"], root):
         raise PromptError("提示词管理路径或状态无效")
     for key in ("config_before_sha256", "clean_config_sha256", "prompt_sha256"):
         if not isinstance(value[key], str) or not DIGEST.fullmatch(value[key]):
@@ -250,6 +306,24 @@ def managed_state_for_uninstall(root: Path, state: Dict[str, Any]) -> Tuple[Opti
     if config is not None and current_field(config.decode("utf-8")) != state["managed_line"]:
         raise PromptError("指令字段已被其他操作修改，未覆盖配置")
     return config, profile
+
+
+def recoverable_without_state(root: Path, config: Optional[bytes], profile: Optional[bytes]) -> bool:
+    """True when on-disk evidence alone proves this is our own installation.
+
+    Only used when the state file is gone. The config must point at exactly this
+    installation's managed profile, and that profile must be byte-identical to
+    the packaged prompt. Nothing then needs to be preserved, so recovery cannot
+    lose content; any other combination keeps the unmanaged refusal.
+    """
+    if config is None or profile is None:
+        return False
+    try:
+        if not managed_line_matches_root(current_field(config.decode("utf-8")), root):
+            return False
+        return digest(profile) == digest(source_bytes())
+    except (PromptError, UnicodeError, ValueError):
+        return False
 
 
 @contextmanager
@@ -326,6 +400,8 @@ def install(root: Path, dry_run: bool = False) -> Dict[str, Any]:
         if digest(source) == state["prompt_sha256"]:
             return dict(result("install", root), status="unchanged", source_sha256=digest(source))
     elif before[PROFILE] is not None:
+        if recoverable_without_state(root, before["config.toml"], before[PROFILE]):
+            raise PromptError("安装状态文件丢失但受管提示词仍在；请先运行卸载回收，再重新安装")
         raise PromptError("同名提示词不受本安装器管理，未覆盖")
     directory(root / BACKUPS, absent_ok=True)
     if dry_run:
@@ -334,7 +410,9 @@ def install(root: Path, dry_run: bool = False) -> Dict[str, Any]:
         if snapshot(root) != before:
             raise PromptError("操作期间文件发生变化，未写入")
         saved = backup(root, before)
-        line = managed_line(root)
+        # Keep the stored spelling for an existing installation so an alias
+        # invocation does not rewrite config.toml or invalidate clean_config_sha256.
+        line = state["managed_line"] if state else managed_line(root)
         new_config = replace_field(config, line).encode("utf-8")
         new_state = dict(state) if state else {
             "schema_version": 1, "profile": PROFILE, "original_field": previous,
@@ -346,6 +424,14 @@ def install(root: Path, dry_run: bool = False) -> Dict[str, Any]:
             "installed_at": datetime.now(timezone.utc).isoformat(),
         }
         new_state["prompt_sha256"] = digest(source)
+        if state is None:
+            cleaned = leftover_managed_config(root, before)
+            if cleaned is not None:
+                # Keep the install-time baseline free of our own leftover line
+                # so a later uninstall cannot restore a dangling reference.
+                atomic_write_bytes(root / BACKUPS / saved / "config.toml", cleaned)
+                new_state["original_field"] = None
+                new_state["config_before_sha256"] = digest(cleaned)
         after = {PROFILE: source, "config.toml": new_config,
                  STATE: (json.dumps(new_state, ensure_ascii=False, indent=2) + "\n").encode("utf-8")}
         apply_transaction(root, before, after)
@@ -357,10 +443,33 @@ def uninstall(root: Path, dry_run: bool = False) -> Dict[str, Any]:
     directory(root, absent_ok=True)
     before = snapshot(root)
     state = read_state(root)
+    if not state and before[PROFILE] is None:
+        cleaned = leftover_managed_config(root, before)
+        if cleaned is not None:
+            if dry_run:
+                return dict(result("uninstall", root), status="dry_run", recovered=True)
+            with locked(root):
+                if snapshot(root) != before:
+                    raise PromptError("操作期间文件发生变化，未写入")
+                saved = backup(root, before)
+                apply_transaction(root, before, {"config.toml": cleaned, PROFILE: None, STATE: None})
+            return dict(result("uninstall", root), status="removed", recovered=True,
+                        backup=str(root / BACKUPS / saved))
     if not state:
-        if before[PROFILE] is not None:
+        if before[PROFILE] is None:
+            return dict(result("uninstall", root), status="missing")
+        if not recoverable_without_state(root, before["config.toml"], before[PROFILE]):
             raise PromptError("存在未受管的同名提示词，未删除")
-        return dict(result("uninstall", root), status="missing")
+        if dry_run:
+            return dict(result("uninstall", root), status="dry_run", recovered=True)
+        with locked(root):
+            if snapshot(root) != before:
+                raise PromptError("操作期间文件发生变化，未写入")
+            saved = backup(root, before)
+            restored = replace_field(before["config.toml"].decode("utf-8"), None).encode("utf-8")
+            apply_transaction(root, before, {"config.toml": restored, PROFILE: None, STATE: None})
+        return dict(result("uninstall", root), status="removed", recovered=True,
+                    backup=str(root / BACKUPS / saved))
     config, _profile = managed_state_for_uninstall(root, state)
     if config is None:
         restored = None
@@ -394,8 +503,27 @@ def doctor(root: Path) -> Dict[str, Any]:
     status = result("doctor", root)
     status.update(source_sha256=digest(source), source=str(SOURCE), python=sys.version.split()[0],
                   verification="configuration-only")
+    if not state and read_regular(root / PROFILE) is None:
+        try:
+            config = read_regular(root / "config.toml")
+        except PromptError:
+            config = None
+        if config is not None:
+            try:
+                dangling = managed_line_matches_root(current_field(config.decode("utf-8")), root)
+            except (PromptError, UnicodeError, ValueError):
+                dangling = False
+            if dangling:
+                status.update(status="modified", configured=False,
+                              error="配置仍指向缺失的受管提示词；运行卸载可清除残留字段")
+                return status
     if not state:
-        if read_regular(root / PROFILE) is not None:
+        profile = read_regular(root / PROFILE)
+        if profile is not None:
+            if recoverable_without_state(root, read_regular(root / "config.toml"), profile):
+                status.update(status="modified", configured=False, recoverable=True,
+                              error="安装状态文件丢失；运行卸载可回收受管提示词与指令字段")
+                return status
             raise PromptError("存在未受管的同名提示词")
         status.update(status="missing", configured=False)
         return status
@@ -425,7 +553,7 @@ def parser() -> argparse.ArgumentParser:
 
 def main(argv: Optional[list] = None) -> int:
     args = parser().parse_args(argv)
-    root = Path(args.codex_dir).expanduser().absolute()
+    root = Path(os.path.abspath(str(Path(args.codex_dir).expanduser())))
     try:
         if args.command == "install":
             output = install(root, args.dry_run)

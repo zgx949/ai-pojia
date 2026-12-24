@@ -288,7 +288,7 @@ def parser() -> argparse.ArgumentParser:
 
 def main(argv: Optional[list] = None) -> int:
     arguments = parser().parse_args(argv)
-    skills_dir = Path(arguments.skills_dir).expanduser().absolute()
+    skills_dir = Path(os.path.abspath(str(Path(arguments.skills_dir).expanduser())))
     try:
         if arguments.command == "install":
             result = install(skills_dir, arguments.dry_run)

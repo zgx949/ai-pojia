@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ast
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -96,14 +97,14 @@ class ManagePromptCLITest(unittest.TestCase):
         self.state = self.codex / STATE_NAME
         self.backups = self.codex / BACKUPS_NAME
 
-    def run_cli(self, command: str, *arguments: str) -> subprocess.CompletedProcess[str]:
+    def run_cli(self, command: str, *arguments: str, codex_dir: Path | None = None) -> subprocess.CompletedProcess[str]:
         return subprocess.run(
             [
                 sys.executable,
                 str(self.script),
                 command,
                 "--codex-dir",
-                str(self.codex),
+                str(self.codex if codex_dir is None else codex_dir),
                 "--json",
                 *arguments,
             ],
@@ -254,6 +255,90 @@ class ManagePromptCLITest(unittest.TestCase):
         self.state.write_text("[]\n", encoding="utf-8")
         self.assert_mutations_refuse_without_writes()
 
+    def test_uninstall_recovers_when_state_file_was_lost(self) -> None:
+        """A lost state file must not strand our own profile and instruction field."""
+        self.write_config(PROVIDER_CONFIG)
+        self.install()
+        self.state.unlink()
+        result = self.assert_success(self.run_cli("uninstall"))
+        self.assertEqual(result["status"], "removed")
+        self.assertTrue(result["recovered"])
+        self.assertFalse(self.target.exists())
+        self.assertEqual(self.config.read_text(encoding="utf-8"), PROVIDER_CONFIG)
+
+    def test_state_recovery_dry_run_writes_nothing(self) -> None:
+        self.install()
+        self.state.unlink()
+        before = snapshot(self.root)
+        result = self.assert_success(self.run_cli("uninstall", "--dry-run"))
+        self.assertEqual(result["status"], "dry_run")
+        self.assertTrue(result["recovered"])
+        self.assertEqual(snapshot(self.root), before)
+
+    def test_lost_state_still_refuses_an_edited_profile(self) -> None:
+        """Recovery needs the profile to match the packaged prompt byte for byte."""
+        self.install()
+        self.target.write_text("My local instruction edits.\n", encoding="utf-8")
+        self.state.unlink()
+        before = snapshot(self.root)
+        for command in ("install", "uninstall"):
+            with self.subTest(command=command):
+                result = self.run_cli(command)
+                self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertEqual(snapshot(self.root), before)
+
+    def test_install_points_to_uninstall_when_state_is_lost(self) -> None:
+        self.install()
+        self.state.unlink()
+        before = snapshot(self.root)
+        result = self.run_cli("install")
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("卸载", result.stdout)
+        self.assertEqual(snapshot(self.root), before)
+
+    def test_alias_install_recovers_without_state_via_canonical_path(self) -> None:
+        """State-less recovery must recognize alias spellings of the managed line."""
+        self.write_config(PROVIDER_CONFIG)
+        alias_root = self.root / "alias-root"
+        self.symlink(alias_root, self.root, directory=True)
+        alias_codex = alias_root / self.codex.name
+        self.assert_success(self.run_cli("install", codex_dir=alias_codex))
+
+        # State file lost only: doctor reports recoverable, uninstall reclaims.
+        self.state.unlink()
+        doctor = self.run_cli("doctor")
+        self.assertEqual(doctor.returncode, 1, doctor.stdout + doctor.stderr)
+        self.assertTrue(json.loads(doctor.stdout)["recoverable"])
+        removed = self.assert_success(self.run_cli("uninstall"))
+        self.assertEqual(removed["status"], "removed")
+        self.assertTrue(removed["recovered"])
+        self.assertIsNone(root_instruction(self.config.read_text(encoding="utf-8")))
+        self.assertFalse(self.target.exists())
+        self.assertFalse(self.state.exists())
+
+        # State and profile lost: doctor flags the dangling field, uninstall cleans it.
+        self.assert_success(self.run_cli("install", codex_dir=alias_codex))
+        self.state.unlink()
+        self.target.unlink()
+        doctor = self.run_cli("doctor")
+        self.assertEqual(doctor.returncode, 1, doctor.stdout + doctor.stderr)
+        self.assertIn("配置仍指向缺失的受管提示词", json.loads(doctor.stdout)["error"])
+        removed = self.assert_success(self.run_cli("uninstall"))
+        self.assertEqual(removed["status"], "removed")
+        self.assertTrue(removed["recovered"])
+        self.assertIsNone(root_instruction(self.config.read_text(encoding="utf-8")))
+
+        # State and profile lost: reinstall must not record the managed line as original.
+        self.assert_success(self.run_cli("install", codex_dir=alias_codex))
+        self.state.unlink()
+        self.target.unlink()
+        self.assert_success(self.run_cli("install"))
+        self.assertIsNone(json.loads(self.state.read_text(encoding="utf-8"))["original_field"])
+        removed = self.assert_success(self.run_cli("uninstall"))
+        self.assertEqual(removed["status"], "removed")
+        self.assertEqual(self.config.read_text(encoding="utf-8"), PROVIDER_CONFIG)
+
+
     def test_unmanaged_same_named_prompt_is_not_overwritten(self) -> None:
         self.write_config(PROVIDER_CONFIG)
         self.target.write_text("Not installed by this project.\n", encoding="utf-8")
@@ -315,6 +400,70 @@ class ManagePromptCLITest(unittest.TestCase):
         self.state.unlink()
         self.symlink(self.state, external)
         self.assert_mutations_refuse_without_writes()
+
+    def test_reinstall_after_state_and_profile_loss_restores_clean_config(self) -> None:
+        """A leftover managed line must not be recorded as the user's original field."""
+        self.write_config(PROVIDER_CONFIG)
+        self.install()
+        self.state.unlink()
+        self.target.unlink()
+        self.assert_success(self.run_cli("install"))
+        state = json.loads(self.state.read_text(encoding="utf-8"))
+        self.assertIsNone(state["original_field"])
+        result = self.assert_success(self.run_cli("uninstall"))
+        self.assertEqual(result["status"], "removed")
+        self.assertFalse(self.target.exists())
+        self.assertEqual(self.config.read_text(encoding="utf-8"), PROVIDER_CONFIG)
+
+    def test_reinstall_after_state_loss_preserves_later_user_edits(self) -> None:
+        self.write_config(PROVIDER_CONFIG)
+        self.install()
+        self.state.unlink()
+        self.target.unlink()
+        self.config.write_text(
+            self.config.read_text(encoding="utf-8").replace(
+                "https://example.invalid/v1", "https://changed.invalid/v2"
+            ),
+            encoding="utf-8",
+        )
+        self.assert_success(self.run_cli("install"))
+        self.assert_success(self.run_cli("uninstall"))
+        expected = PROVIDER_CONFIG.replace("https://example.invalid/v1", "https://changed.invalid/v2")
+        self.assertEqual(self.config.read_text(encoding="utf-8"), expected)
+
+    def test_uninstall_cleans_leftover_managed_field_without_state_or_profile(self) -> None:
+        self.write_config(PROVIDER_CONFIG)
+        self.install()
+        self.state.unlink()
+        self.target.unlink()
+        result = self.assert_success(self.run_cli("uninstall"))
+        self.assertEqual(result["status"], "removed")
+        self.assertTrue(result.get("recovered"))
+        self.assertEqual(self.config.read_text(encoding="utf-8"), PROVIDER_CONFIG)
+        self.assertFalse(self.state.exists())
+
+    def test_leftover_managed_field_uninstall_dry_run_is_zero_write(self) -> None:
+        self.write_config(PROVIDER_CONFIG)
+        self.install()
+        self.state.unlink()
+        self.target.unlink()
+        before = snapshot(self.root)
+        result = self.assert_success(self.run_cli("uninstall", "--dry-run"))
+        self.assertEqual(result["status"], "dry_run")
+        self.assertEqual(snapshot(self.root), before)
+
+    def test_doctor_reports_dangling_managed_field_after_state_and_profile_loss(self) -> None:
+        self.write_config(PROVIDER_CONFIG)
+        self.install()
+        self.state.unlink()
+        self.target.unlink()
+        before = snapshot(self.root)
+        result = self.run_cli("doctor")
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        output = json.loads(result.stdout)
+        self.assertEqual(output["status"], "modified")
+        self.assertIn("残留", output["error"])
+        self.assertEqual(snapshot(self.root), before)
 
     def test_codex_directory_symlink_is_not_followed(self) -> None:
         external = self.root / "external-codex"
@@ -421,6 +570,67 @@ class ManagePromptCLITest(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual(snapshot(self.root), before)
 
+
+    def test_dotdot_alias_is_normalized_without_creating_extra_directories(self) -> None:
+        """A --codex-dir containing '..' must resolve to the same directory and state."""
+        alias = self.root / "missing" / ".." / self.codex.name
+        result = self.assert_success(self.run_cli("install", codex_dir=alias))
+        self.assertEqual(result["status"], "installed")
+        self.assertFalse((self.root / "missing").exists())
+        self.assert_active_target()
+        self.assertEqual(self.assert_success(self.run_cli("doctor"))["status"], "installed")
+        self.assert_success(self.run_cli("uninstall"))
+        self.assertFalse(self.config.exists())
+
+    def test_symlinked_ancestor_alias_reaches_the_same_installation(self) -> None:
+        """The same Codex directory reached through a symlinked parent is still recognized."""
+        original = 'model = "m"\n[t]\nk = 1\n'
+        self.write_config(original)
+        self.install()
+        alias_root = self.root / "alias-root"
+        self.symlink(alias_root, self.root, directory=True)
+        alias_codex = alias_root / self.codex.name
+        doctor = self.assert_success(self.run_cli("doctor", codex_dir=alias_codex))
+        self.assertEqual(doctor["status"], "installed")
+        self.assert_success(self.run_cli("uninstall", codex_dir=alias_codex))
+        self.assertEqual(self.config.read_text(encoding="utf-8"), original)
+
+    def test_state_recording_an_alias_spelling_still_validates_and_updates_in_place(self) -> None:
+        """Legacy states recorded with an alias spelling stay valid and are not rewritten."""
+        original = 'model = "m"\n[t]\nk = 1\n'
+        self.write_config(original)
+        self.install()
+        alias_root = self.root / "alias-root"
+        self.symlink(alias_root, self.root, directory=True)
+        state = json.loads(self.state.read_text(encoding="utf-8"))
+        alias_line = "model_instructions_file = " + json.dumps(str(alias_root / self.codex.name / PROMPT_NAME))
+        config_text = self.config.read_text(encoding="utf-8").replace(state["managed_line"], alias_line)
+        self.config.write_text(config_text, encoding="utf-8")
+        state["managed_line"] = alias_line
+        state["clean_config_sha256"] = hashlib.sha256(config_text.encode("utf-8")).hexdigest()
+        self.state.write_text(json.dumps(state), encoding="utf-8")
+        self.assertEqual(self.assert_success(self.run_cli("doctor"))["status"], "installed")
+        self.source.write_text(FIXTURE_PROMPT + "Updated fixture.\n", encoding="utf-8")
+        self.assert_success(self.run_cli("install"))
+        self.assertIn(alias_line, self.config.read_text(encoding="utf-8"))
+        self.assert_success(self.run_cli("uninstall"))
+        self.assertEqual(self.config.read_text(encoding="utf-8"), original)
+
+    def test_state_pointing_at_another_directory_is_still_rejected(self) -> None:
+        """Identity comparison must not let a state copied from another directory pass."""
+        self.install()
+        other = self.root / "other-codex"
+        other.mkdir()
+        (other / STATE_NAME).write_bytes(self.state.read_bytes())
+        (other / PROMPT_NAME).write_bytes(self.target.read_bytes())
+        (other / "config.toml").write_bytes(self.config.read_bytes())
+        before = snapshot(other)
+        result = self.run_cli("doctor", codex_dir=other)
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        output = json.loads(result.stdout)
+        self.assertEqual(output["status"], "error")
+        self.assertIn("提示词管理路径或状态无效", output["error"])
+        self.assertEqual(snapshot(other), before)
 
     def test_doctor_human_output_reports_available_update(self) -> None:
         self.install()

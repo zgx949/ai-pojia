@@ -255,5 +255,24 @@ class CombinedInstallerTest(unittest.TestCase):
         self.assertNotIn("可用更新", result.stdout)
 
 
+    def test_codex_dir_with_dotdot_alias_installs_cleanly_and_checks_with_canonical_path(self) -> None:
+        """A '..' alias must not leave stray directories or break the canonical path later."""
+        alias = self.root / "missing" / ".." / self.codex.name
+        result = subprocess.run(
+            [sys.executable, str(self.script), "--install", "--codex-dir", str(alias), "--json"],
+            cwd=self.repo, capture_output=True, text=True, timeout=30, check=False,
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        output = json.loads(result.stdout)
+        self.assertEqual(output["status"], "installed")
+        self.assertEqual(output["codex_dir"], str(self.codex))
+        self.assertFalse((self.root / "missing").exists())
+        checked_result, checked = self.run_cli("--doctor")
+        self.assertEqual(checked_result.returncode, 0, checked_result.stdout + checked_result.stderr)
+        self.assertEqual(checked["status"], "checked")
+        self.assertTrue(checked["prompt_enabled"])
+        self.assertTrue(checked["skill_installed"])
+
+
 if __name__ == "__main__":
     unittest.main()
