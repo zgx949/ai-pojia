@@ -350,7 +350,10 @@ def repair_missing_config(root: Path, source: bytes, dry_run: bool) -> Optional[
         base = b""
         new_state.update(config_before_existed=False, baseline_backup=None,
                          config_before_sha256=digest(b""), original_field=None)
-    new_config = replace_field((base or b"").decode("utf-8"), managed_line(root)).encode("utf-8")
+    # Keep the recorded path spelling, which may be an alias of this directory
+    # (see managed_line_matches_root); writing managed_line(root) would make
+    # config.toml disagree with state["managed_line"] and deadlock every command.
+    new_config = replace_field((base or b"").decode("utf-8"), state["managed_line"]).encode("utf-8")
     new_state["prompt_sha256"] = digest(source)
     new_state["clean_config_sha256"] = digest(new_config)
     directory(root / BACKUPS, absent_ok=True)
