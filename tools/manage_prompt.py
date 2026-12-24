@@ -429,7 +429,10 @@ def doctor(root: Path) -> Dict[str, Any]:
         profile = read_regular(root / PROFILE)
         if profile is not None:
             if recoverable_without_state(root, read_regular(root / "config.toml"), profile):
-                status.update(status="modified", configured=False, recoverable=True,
+                # The config still points at our managed profile (verified above),
+                # so configured/prompt_enabled must stay true even though the
+                # state file was lost; status stays "modified" to prompt recovery.
+                status.update(status="modified", configured=True, recoverable=True,
                               error="安装状态文件丢失；运行卸载可回收受管提示词与指令字段")
                 return status
             raise PromptError("存在未受管的同名提示词")

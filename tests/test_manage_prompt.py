@@ -191,6 +191,15 @@ class ManagePromptCLITest(unittest.TestCase):
         self.assertEqual(replaced["status"], "modified")
         self.assertFalse(replaced["configured"])
 
+    def test_doctor_reports_configured_when_state_lost_but_recoverable(self) -> None:
+        self.write_config(PROVIDER_CONFIG)
+        self.install()
+        self.state.unlink()
+        recovered = json.loads(self.run_cli("doctor").stdout)
+        self.assertEqual(recovered["status"], "modified")
+        self.assertTrue(recovered["recoverable"])
+        self.assertTrue(recovered["configured"])
+
     def test_uninstall_restores_original_instruction_line_and_comment_exactly(self) -> None:
         original = "model_instructions_file = 'previous instructions.md' # original comment\n" + PROVIDER_CONFIG
         self.write_config(original)
