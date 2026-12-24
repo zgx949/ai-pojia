@@ -156,6 +156,30 @@ def verify_owned(target: Path) -> Tuple[Dict[str, Any], Dict[str, str]]:
     return state, current
 
 
+def adoptable(target: Path, source_files: Dict[str, str]) -> bool:
+    """True when a directory without install state is byte-identical to the package.
+
+    The state file can be lost (cleanup tools, crash, manual copy). If the tree
+    matches the packaged payload exactly, nothing but the marker is missing, so
+    adopting it cannot hide or overwrite user content. Any other difference stays
+    unmanaged and refused.
+    """
+    marker = target / STATE_NAME
+    if marker.exists() or marker.is_symlink():
+        return False
+    try:
+        return inventory(target) == source_files
+    except InstallError:
+        return False
+
+
+def write_state(target: Path, files: Dict[str, str]) -> None:
+    state = {"schema_version": SCHEMA_VERSION, "skill": SKILL_NAME, "files": files,
+             "installed_at": datetime.now(timezone.utc).isoformat(),
+             "source": "skills/ai-pojia"}
+    atomic_write_text(target / STATE_NAME, json.dumps(state, ensure_ascii=False, indent=2) + "\n")
+
+
 def backup_destination(skills_dir: Path) -> Path:
     backups = skills_dir / BACKUPS_NAME
     checked_directory(backups, missing_ok=True)
@@ -177,6 +201,16 @@ def install(skills_dir: Path, dry_run: bool) -> Dict[str, Any]:
         raise InstallError("拒绝符号链接安装目标 / symlink target: {}".format(target))
     result = base_result("install", skills_dir)
     exists = target.exists()
+    if exists and adoptable(target, source_files):
+        if dry_run:
+            result.update(status="dry_run", planned_status="unchanged", adopted=True,
+                          files=len(source_files),
+                          message="仅预览；将补写丢失的安装状态 / would adopt the existing install")
+            return result
+        write_state(target, source_files)
+        result.update(status="updated", adopted=True, files=len(source_files),
+                      message="已接管现有安装（状态文件丢失） / adopted existing install")
+        return result
     if exists:
         _, current = verify_owned(target)
         if current == source_files:
@@ -202,10 +236,7 @@ def install(skills_dir: Path, dry_run: bool) -> Dict[str, Any]:
             shutil.copy2(original, destination)
         if inventory(staging) != source_files:
             raise InstallError("复制期间源内容变化，未安装 / source changed during copy")
-        state = {"schema_version": SCHEMA_VERSION, "skill": SKILL_NAME,
-                 "files": source_files, "installed_at": datetime.now(timezone.utc).isoformat(),
-                 "source": "skills/ai-pojia"}
-        atomic_write_text(staging / STATE_NAME, json.dumps(state, ensure_ascii=False, indent=2) + "\n")
+        write_state(staging, source_files)
         if exists:
             verify_owned(target)
             backup = backup_destination(skills_dir)
@@ -237,15 +268,20 @@ def uninstall(skills_dir: Path, dry_run: bool) -> Dict[str, Any]:
     if not target.exists():
         result.update(status="missing", message="未安装，无需卸载 / not installed")
         return result
-    verify_owned(target)
+    restored = adoptable(target, inventory(SOURCE))
+    if not restored:
+        verify_owned(target)
     checked_directory(skills_dir / BACKUPS_NAME, missing_ok=True)
     if dry_run:
         result.update(status="dry_run", planned_status="removed", message="仅预览，未写入 / no files written")
         return result
     backup = backup_destination(skills_dir)
-    verify_owned(target)
+    if not restored:
+        verify_owned(target)
     os.replace(target, backup)
-    result.update(status="removed", backup=str(backup), message="已卸载并归档 / uninstalled and archived")
+    result.update(status="removed", backup=str(backup),
+                  message=("已卸载并归档（安装状态文件曾丢失） / uninstalled; the install state had been lost"
+                           if restored else "已卸载并归档 / uninstalled and archived"))
     return result
 
 
@@ -259,6 +295,10 @@ def doctor(skills_dir: Path) -> Dict[str, Any]:
         raise InstallError("拒绝符号链接安装目标 / symlink target")
     if not target.exists():
         result.update(status="missing", message="源文件有效，Skill 尚未安装 / source valid; not installed")
+        return result
+    if adoptable(target, source_files):
+        result.update(status="modified", adoptable=True,
+                      message="安装状态文件丢失，重新运行安装可接管 / install state missing; rerun install to adopt")
         return result
     try:
         _, current = verify_owned(target)
