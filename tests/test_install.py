@@ -244,6 +244,25 @@ class CombinedInstallerTest(unittest.TestCase):
         self.assertIn("Skill：检测到可用更新", result.stdout)
         self.assertEqual(snapshot(self.root), before)
 
+    def test_doctor_reports_managed_skill_as_installed(self) -> None:
+        self.write_config()
+        self.install()
+        (self.skill / "SKILL.md").write_text("Locally edited.\n", encoding="utf-8")
+        _, output = self.run_cli("--doctor")
+        self.assertEqual(output["components"]["skill"]["status"], "modified")
+        self.assertTrue(output["components"]["skill"]["managed"])
+        self.assertTrue(output["skill_installed"])
+
+    def test_doctor_reports_adoptable_skill_as_installed(self) -> None:
+        self.write_config()
+        self.install()
+        (self.skill / ".ai-pojia-install.json").unlink()
+        _, output = self.run_cli("--doctor")
+        self.assertEqual(output["components"]["skill"]["status"], "modified")
+        self.assertTrue(output["components"]["skill"]["adoptable"])
+        self.assertTrue(output["components"]["skill"]["managed"])
+        self.assertTrue(output["skill_installed"])
+
     def test_doctor_human_output_is_silent_when_up_to_date(self) -> None:
         self.install()
         result = subprocess.run(

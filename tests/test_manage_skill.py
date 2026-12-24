@@ -158,6 +158,58 @@ class ManageSkillCLITest(unittest.TestCase):
         self.assert_success(self.run_cli("install", "--dry-run"))
         self.assertEqual(snapshot(self.root), before)
 
+    def test_install_adopts_a_pristine_tree_whose_state_was_lost(self) -> None:
+        """A lost state file must be rebuilt, not turned into a permanent refusal."""
+        self.install()
+        (self.target / MARKER).unlink()
+        result = self.run_cli("install")
+        self.assert_success(result)
+        output = json.loads(result.stdout)
+        self.assertEqual(output["status"], "updated")
+        self.assertTrue(output["adopted"])
+        self.assertTrue((self.target / MARKER).is_file())
+        self.assert_payload(self.target, self.payload)
+
+    def test_adopt_dry_run_writes_nothing(self) -> None:
+        self.install()
+        (self.target / MARKER).unlink()
+        before = snapshot(self.root)
+        result = self.run_cli("install", "--dry-run")
+        self.assert_success(result)
+        self.assertTrue(json.loads(result.stdout)["adopted"])
+        self.assertEqual(snapshot(self.root), before)
+
+    def test_uninstall_removes_a_pristine_tree_whose_state_was_lost(self) -> None:
+        self.install()
+        (self.target / MARKER).unlink()
+        self.assert_success(self.run_cli("uninstall"))
+        self.assertFalse(self.target.exists())
+        archives = self.archives()
+        self.assertEqual(len(archives), 1)
+        self.assert_payload(archives[0], self.payload)
+
+    def test_tree_without_state_but_different_content_stays_unmanaged(self) -> None:
+        """Adoption must require byte-identical payload, not just the directory name."""
+        self.install()
+        (self.target / MARKER).unlink()
+        (self.target / "SKILL.md").write_text("An unrelated skill.\n", encoding="utf-8")
+        before = snapshot(self.root)
+        for command in ("install", "uninstall"):
+            with self.subTest(command=command):
+                result = self.run_cli(command)
+                self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertEqual(snapshot(self.root), before)
+
+    def test_doctor_reports_a_lost_state_file_as_adoptable(self) -> None:
+        self.install()
+        (self.target / MARKER).unlink()
+        result = self.run_cli("doctor")
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        output = json.loads(result.stdout)
+        self.assertEqual(output["status"], "modified")
+        self.assertTrue(output["adoptable"])
+        self.assertTrue(output["managed"])
+
     def test_edited_installed_file_blocks_update_and_uninstall(self) -> None:
         self.install()
         (self.target / "references/workflow.md").write_text("My local edits.\n", encoding="utf-8")
@@ -251,6 +303,23 @@ class ManageSkillCLITest(unittest.TestCase):
         before = snapshot(self.root)
         self.assert_success(self.run_cli("uninstall", "--dry-run"))
         self.assertEqual(snapshot(self.root), before)
+
+    def test_doctor_distinguishes_managed_from_unmanaged_modified_install(self) -> None:
+        self.install()
+        (self.target / "SKILL.md").write_bytes(b"Locally edited.\n")
+        edited = self.run_cli("doctor")
+        self.assertNotEqual(edited.returncode, 0)
+        data = json.loads(edited.stdout)
+        self.assertEqual(data["status"], "modified")
+        self.assertTrue(data["managed"])
+        shutil.rmtree(self.target)
+        self.target.mkdir(parents=True)
+        (self.target / "SKILL.md").write_bytes(b"User-owned.\n")
+        unmanaged = self.run_cli("doctor")
+        self.assertNotEqual(unmanaged.returncode, 0)
+        data = json.loads(unmanaged.stdout)
+        self.assertEqual(data["status"], "modified")
+        self.assertFalse(data.get("managed", False))
 
     def test_doctor_is_read_only_when_missing_or_installed(self) -> None:
         before = snapshot(self.root)
