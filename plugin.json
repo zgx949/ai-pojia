@@ -1,8 +1,8 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "ai-pojia",
-  "version": "0.2.0",
-  "description": "左手的执行提示词配置与 DEMO 实战 Skill：一键加载、检查与恢复，保留真实产物及验证记录。",
+  "version": "0.3.0",
+  "description": "按版本管理 Codex 执行指令，搭配本地 DEMO Skill 完成修改、验证与恢复。",
   "author": {
     "name": "左手",
     "url": "https://github.com/zgx949"
@@ -10,7 +10,7 @@
   "homepage": "https://github.com/zgx949/ai-pojia",
   "repository": "https://github.com/zgx949/ai-pojia",
   "license": "MIT",
-  "keywords": ["skills", "demo", "reverse-engineering", "ai-pojia"],
+  "keywords": ["codex", "skills", "prompts", "demo", "ai-pojia"],
   "extensions": {
     "com.openai": {
       "requires_local_executor": true

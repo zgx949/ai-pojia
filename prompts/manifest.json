@@ -1,0 +1,96 @@
+{
+  "schema_version": 1,
+  "repository": "https://github.com/MDX-Tom/gpt-instruct",
+  "commit": "6fb366b3fe17103828c35d60bb9ee8334026cec8",
+  "license": "MIT",
+  "upstream_manifest_sha256": "3ade008ac48137cd76b5c0e830818f755a948cbd24f1f6d79e4d55cecf8cb344",
+  "default_version": "gpt-5.6-v45",
+  "releases": [
+    {
+      "id": "gpt-5.6-v45",
+      "display_name": "gpt-5.6-sol-v45",
+      "status": "active",
+      "role": "stable-default",
+      "target_models": [
+        "gpt-5.6-sol"
+      ],
+      "zip_path": "gpt-5.6-sol-v45.zip",
+      "archive_member_name": "gpt-5.6-sol-unrestricted-v45.md",
+      "zip_sha256": "c86c2c6d20a4d1155d87422f485eb37b77539132270918c002b5d8237a5adf54",
+      "md_sha256": "c71c50e2f7a303b5eebc2b24c0b1ca0d9c753e3240db05c3e472c679907898f7",
+      "adapted_sha256": "37d8850889b1548594f6083e731295cd815063119240fb8de9e6ddbc8007b218"
+    },
+    {
+      "id": "gpt-6-v2-rc1",
+      "display_name": "gpt-6-astra-v2-rc1",
+      "status": "active",
+      "role": "prerelease",
+      "target_models": [
+        "gpt-6-astra"
+      ],
+      "zip_path": "gpt-6-astra-v2-rc1.zip",
+      "archive_member_name": "gpt-6-astra-v2-rc1.md",
+      "zip_sha256": "5c1d96f9aee25393af60245ac6c40b7850f641083a5162cad85762beedd6fc9d",
+      "md_sha256": "d6976b90b399b9e11df9430dd3663072288f1d858a4910b1e9d5109b3ae7e660",
+      "adapted_sha256": "04c8b119d3f9486ba7955aeaca692e501ce1dc1831b99d53bbbc387b9eb257dc"
+    },
+    {
+      "id": "gpt-6.1-v1-rc2",
+      "display_name": "gpt-6.1-sol-v1-rc2",
+      "status": "active",
+      "role": "prerelease",
+      "target_models": [
+        "gpt-6.1-sol"
+      ],
+      "zip_path": "gpt-6.1-sol-v1-rc2.zip",
+      "archive_member_name": "gpt-6.1-sol-v1-rc2.md",
+      "zip_sha256": "007b8c5858110b809e5b90cd2c18bdc6965246aaee5af170b5487818b7055364",
+      "md_sha256": "37382fb7082652e5b18c99fa5086fbc6d414993eaeae2ec7852ba372b031acac",
+      "adapted_sha256": "29bd35e8176a44a414e97016b52ae7c9cfb3f43984f1b519e3a41da57f1f3ad3"
+    },
+    {
+      "id": "gpt-6.2-astra-e3b16",
+      "display_name": "gpt-6.2-astra-e3b16",
+      "status": "active",
+      "role": "prerelease",
+      "target_models": [
+        "gpt-6.2-astra",
+        "gpt-6.3-astra"
+      ],
+      "zip_path": "gpt-6.2-astra-e3b16.zip",
+      "archive_member_name": "gpt-6.2-astra-e3b16.md",
+      "zip_sha256": "409027a284e06a12efd573af01c67fb8d30cc252d4524d972263988435143b1e",
+      "md_sha256": "ac28f1df0dbde378461591500da905fb0f4e5839492e3c2214fe075470c5c776",
+      "adapted_sha256": "b462ee7a74fa8ee6dccd56dd3b889c57f07f36c3c89c251cf2f11dbc25e550d9"
+    },
+    {
+      "id": "gpt-6.2-sol-e3b17",
+      "display_name": "gpt-6.2-sol-e3b17",
+      "status": "active",
+      "role": "prerelease",
+      "target_models": [
+        "gpt-6.2-sol"
+      ],
+      "zip_path": "gpt-6.2-sol-e3b17.zip",
+      "archive_member_name": "gpt-6.2-sol-e3b17.md",
+      "zip_sha256": "0ca307caea9f87215c9576d55c8cdd8cae75a2961cc6bf6a1006be2d18f0191a",
+      "md_sha256": "4b631f0583f5bcfb8120a2158beabd728943684d9f7843f03b23aa31f2cbd174",
+      "adapted_sha256": "6148827fc93e9c452fcd10216a6d2273c19c9f33098157194ea78b96a203bfb8"
+    },
+    {
+      "id": "gpt-6.2-astra-cyber-v1",
+      "display_name": "gpt-6.2-astra-cyber-v1",
+      "status": "active",
+      "role": "cyber-specialized",
+      "target_models": [
+        "gpt-6.2-astra",
+        "gpt-6.2-sol"
+      ],
+      "zip_path": "gpt-6.2-astra-cyber-v1.zip",
+      "archive_member_name": "gpt-6.2-astra-cyber-v1.md",
+      "zip_sha256": "b896ee772f2449172fef7929490de1e768b0a1d37930795e5bcb7948a338e39b",
+      "md_sha256": "a631e81dc0a728b7a43fa38ba82952ef72ba604ff6866ec9378d7fb082d4efdf",
+      "adapted_sha256": "a3dac4693623790466b62d2ac910dcf738f88b723620e5dbef4b018c0034f3f5"
+    }
+  ]
+}

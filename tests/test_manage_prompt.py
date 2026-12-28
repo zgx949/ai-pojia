@@ -13,6 +13,8 @@ import sys
 import tempfile
 import unittest
 
+from prompt_fixture import write_release
+
 try:
     import tomllib
 except ModuleNotFoundError:
@@ -86,7 +88,7 @@ class ManagePromptCLITest(unittest.TestCase):
         shutil.copy2(INSTALLER, self.script)
         self.source = self.repo / "prompts" / "ai-pojia.md"
         self.source.parent.mkdir()
-        self.source.write_text(FIXTURE_PROMPT, encoding="utf-8")
+        write_release(self.source, FIXTURE_PROMPT)
         (self.repo / "plugin.json").write_text(
             json.dumps({"name": "ai-pojia", "version": "0.1.0"}), encoding="utf-8"
         )
@@ -208,7 +210,7 @@ class ManagePromptCLITest(unittest.TestCase):
     def test_source_update_replaces_prompt_and_retains_old_prompt_in_backups(self) -> None:
         self.install()
         updated = FIXTURE_PROMPT + "A new version of this harmless fixture.\n"
-        self.source.write_text(updated, encoding="utf-8")
+        write_release(self.source, updated)
         self.assert_success(self.run_cli("install"))
         self.assertEqual(self.target.read_text(encoding="utf-8"), updated)
         self.assert_active_target()
@@ -267,7 +269,7 @@ class ManagePromptCLITest(unittest.TestCase):
 
     def test_update_and_uninstall_dry_runs_do_not_modify_any_files(self) -> None:
         self.install()
-        self.source.write_text(FIXTURE_PROMPT + "Updated fixture.\n", encoding="utf-8")
+        write_release(self.source, FIXTURE_PROMPT + "Updated fixture.\n")
         before = snapshot(self.root)
         self.assert_success(self.run_cli("install", "--dry-run"))
         self.assertEqual(snapshot(self.root), before)
@@ -424,7 +426,7 @@ class ManagePromptCLITest(unittest.TestCase):
 
     def test_doctor_human_output_reports_available_update(self) -> None:
         self.install()
-        self.source.write_text(FIXTURE_PROMPT + "New version.\n", encoding="utf-8")
+        write_release(self.source, FIXTURE_PROMPT + "New version.\n")
         before = snapshot(self.root)
         result = subprocess.run(
             [sys.executable, str(self.script), "doctor", "--codex-dir", str(self.codex)],

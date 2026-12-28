@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
+     width="1280" height="320" viewBox="0 0 1280 320" role="img" aria-labelledby="title desc">
+  <title id="title">ai-pojia</title>
+  <desc id="desc">Codex instructions, Skill, verification and recovery. A terminal prompt on layered armor.</desc>
+  <defs>
+    <linearGradient id="canvas" x2="100%" y2="32%">
+      <stop stop-color="#091526"/>
+      <stop offset="1" stop-color="#0d3243"/>
+    </linearGradient>
+    <linearGradient id="plate" x2="72%" y2="100%">
+      <stop stop-color="#18596b"/>
+      <stop offset="1" stop-color="#0a263e"/>
+    </linearGradient>
+    <pattern id="dots" width="24" height="24" patternUnits="userSpaceOnUse">
+      <circle cx="12" cy="12" r="1.3" fill="#4e9f9e"/>
+    </pattern>
+    <path id="shield" d="M0 -122 105 -83V-22Q105 43 0 96Q-105 43 -105 -22V-83Z"/>
+    <path id="a" fill-rule="evenodd" d="M39 78C17 78 1 61 1 38S17 -2 39 -2Q56 -2 65 10V0H84V76H65V66Q56 78 39 78ZM43 60C56 60 65 51 65 38S56 16 43 16 21 25 21 38 30 60 43 60Z"/>
+    <g id="i">
+      <circle cx="10" cy="-22" r="12"/>
+      <path d="M0 0H20V76H0Z"/>
+    </g>
+  </defs>
+
+  <rect width="1280" height="320" rx="24" fill="url(#canvas)"/>
+  <g transform="translate(997 160)">
+    <!-- Drafting marks sit behind the three armor plates. -->
+    <rect x="-236" y="-121" width="479" height="240" fill="url(#dots)" opacity=".24"/>
+    <g stroke="#4e9f9e" fill="none">
+      <circle r="146" opacity=".32"/>
+      <path d="M-161 75A178 178 0 0 1 -135 -116M161 -75A178 178 0 0 1 135 116" opacity=".65"/>
+      <path d="M-206 0H-126M126 0H206" opacity=".62"/>
+    </g>
+    <g fill="#47e1c9">
+      <circle cx="-178" r="4"/><circle cx="178" r="4"/>
+    </g>
+    <g stroke="#0d2d3f" stroke-width="4" stroke-linejoin="round">
+      <use xlink:href="#shield" y="30" fill="#43edc7"/>
+      <use xlink:href="#shield" y="15" fill="#1dabaf"/>
+      <use xlink:href="#shield" fill="url(#plate)"/>
+    </g>
+    <path d="M0 -120 103 -82V-22Q103 42 0 94Z" fill="#051935" opacity=".26"/>
+    <use xlink:href="#shield" transform="scale(.88)" fill="none" stroke="#53ebdc" stroke-width="1.6" opacity=".66"/>
+    <g stroke-width="14" stroke-linejoin="round" stroke-linecap="round" fill="none">
+      <path d="M-46 -51 -13 -20 -46 11" stroke="#f3ffff"/>
+      <path d="M6 12H47" stroke="#5df5d9"/>
+    </g>
+  </g>
+
+  <!-- Geometric wordmark outlined for consistent lettering across platforms. -->
+  <g transform="translate(86 101) scale(1.06)" fill="#f3fbff" fill-rule="evenodd" aria-label="ai-pojia">
+    <use xlink:href="#a"/>
+    <use xlink:href="#i" x="102"/>
+    <path d="M145 30H194L188 47H139Z" fill="#44debb"/>
+    <path d="M209 0H228V10Q237 -2 254 -2C276 -2 292 15 292 38S276 78 254 78Q238 78 229 67V104H209ZM250 60C263 60 272 51 272 38S263 16 250 16 228 25 228 38 237 60 250 60Z"/>
+    <path d="M345 -2C369 -2 387 15 387 38S369 78 345 78 303 61 303 38 321 -2 345 -2ZM345 16C332 16 323 25 323 38S332 60 345 60 367 51 367 38 358 16 345 16Z"/>
+    <circle cx="411" cy="-22" r="12"/>
+    <path d="M401 0H421V76Q421 105 392 105H383V87H389Q401 87 401 75Z"/>
+    <use xlink:href="#i" x="440"/>
+    <use xlink:href="#a" x="473"/>
+  </g>
+  <text x="89" y="263" font-family="Segoe UI,Arial,sans-serif" font-size="31" font-weight="500" fill="#b6d8e1">Codex instructions · Skill · Verify &amp; restore</text>
+</svg>

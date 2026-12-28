@@ -12,6 +12,8 @@ import sys
 import tempfile
 import unittest
 
+from prompt_fixture import write_release
+
 
 ROOT = Path(__file__).resolve().parents[1]
 PROFILE = "ai-pojia-instructions.md"
@@ -52,7 +54,7 @@ class CombinedInstallerTest(unittest.TestCase):
             shutil.copy2(ROOT / "tools" / name, self.repo / "tools" / name)
         self.source = self.repo / "prompts" / "ai-pojia.md"
         self.source.parent.mkdir()
-        self.source.write_text(FIXTURE, encoding="utf-8")
+        write_release(self.source, FIXTURE)
         self.skill_source = self.repo / "skills" / "ai-pojia"
         self.skill_source.mkdir(parents=True)
         (self.skill_source / "SKILL.md").write_text(
@@ -86,7 +88,7 @@ class CombinedInstallerTest(unittest.TestCase):
         self.assertEqual(output["completed_components"], ["prompt", "skill"])
         self.assertEqual(self.profile.read_text(encoding="utf-8"), FIXTURE)
         self.assertEqual((self.skill / "SKILL.md").read_bytes(), (self.skill_source / "SKILL.md").read_bytes())
-        self.assertIn(str(self.profile), self.config.read_text(encoding="utf-8"))
+        self.assertIn(json.dumps(str(self.profile), ensure_ascii=False), self.config.read_text(encoding="utf-8"))
         self.assertFalse(output["model_tested"])
 
     def test_install_dry_run_is_zero_write_including_directories(self) -> None:
@@ -228,7 +230,7 @@ class CombinedInstallerTest(unittest.TestCase):
     def test_doctor_human_output_surfaces_available_updates(self) -> None:
         self.write_config()
         self.install()
-        self.source.write_text(FIXTURE + "New prompt version.\n", encoding="utf-8")
+        write_release(self.source, FIXTURE + "New prompt version.\n")
         (self.skill_source / "SKILL.md").write_text(
             "---\nname: ai-pojia\ndescription: Updated fixture.\n---\n\n# Fixture v2\n",
             encoding="utf-8",
@@ -236,8 +238,8 @@ class CombinedInstallerTest(unittest.TestCase):
         before = snapshot(self.root)
         result = subprocess.run(
             [sys.executable, str(self.script), "--doctor", "--codex-dir", str(self.codex)],
-            cwd=self.repo, env=dict(os.environ, CODEX_HOME=str(self.codex)),
-            capture_output=True, text=True, timeout=30, check=False,
+            cwd=self.repo, env=dict(os.environ, CODEX_HOME=str(self.codex), PYTHONIOENCODING="utf-8"),
+            capture_output=True, encoding="utf-8", timeout=30, check=False,
         )
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("提示词：检测到可用更新", result.stdout)
@@ -248,8 +250,8 @@ class CombinedInstallerTest(unittest.TestCase):
         self.install()
         result = subprocess.run(
             [sys.executable, str(self.script), "--doctor", "--codex-dir", str(self.codex)],
-            cwd=self.repo, env=dict(os.environ, CODEX_HOME=str(self.codex)),
-            capture_output=True, text=True, timeout=30, check=False,
+            cwd=self.repo, env=dict(os.environ, CODEX_HOME=str(self.codex), PYTHONIOENCODING="utf-8"),
+            capture_output=True, encoding="utf-8", timeout=30, check=False,
         )
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertNotIn("可用更新", result.stdout)

@@ -11,13 +11,24 @@ from pathlib import Path
 import tempfile
 import zipfile
 
+if __package__:
+    from .profiles import is_link, load_profiles
+else:
+    from profiles import is_link, load_profiles
+
 
 ROOT = Path(__file__).resolve().parents[1]
 FILES = (
-    "README.md", "LICENSE", "THIRD_PARTY_NOTICES.md", "plugin.json", ".gitignore", "install.py",
+    "README.md", "README_EN.md", "CHANGELOG.md", "CONTRIBUTING.md", "SECURITY.md",
+    "LICENSE", "THIRD_PARTY_NOTICES.md", "plugin.json", ".gitignore", ".gitattributes", "install.py",
     "tools/manage_skill.py", "tools/manage_prompt.py", "tools/package_release.py",
+    "tools/__init__.py", "tools/profiles.py", "tools/sync_upstream.py",
     "tests/test_manage_skill.py", "tests/test_manage_prompt.py", "tests/test_install.py",
-    "docs/validation.md", "demos/README.md", "prompts/ai-pojia.md", "prompts/README.md", "prompts/source.json",
+    "tests/test_release.py", "tests/test_demo.py", "tests/test_profiles.py", "tests/prompt_fixture.py",
+    "docs/validation.md", "docs/images/hero-dark.svg", "docs/images/hero-light.svg",
+    "demos/README.md", "demos/hello.py", "prompts/ai-pojia.md", "prompts/README.md", "prompts/manifest.json",
+    "prompts/gpt-6-v2-rc1.md", "prompts/gpt-6.1-v1-rc2.md", "prompts/gpt-6.2-astra-e3b16.md",
+    "prompts/gpt-6.2-sol-e3b17.md", "prompts/gpt-6.2-astra-cyber-v1.md",
     "third_party/gpt-instruct/LICENSE", "third_party/gpt-instruct/source.json",
     "skills/ai-pojia/SKILL.md", "skills/ai-pojia/agents/openai.yaml",
     "skills/ai-pojia/references/demo-contract.md",
@@ -29,12 +40,13 @@ def release_files(root: Path) -> list[Path]:
     for path in paths:
         relative = path.relative_to(root)
         components = [root.joinpath(*relative.parts[:index]) for index in range(1, len(relative.parts) + 1)]
-        if not path.is_file() or any(p.is_symlink() for p in components):
+        if not path.is_file() or any(is_link(p) for p in components):
             raise ValueError(f"missing or symlinked release file: {relative}")
     return sorted(paths, key=lambda path: path.relative_to(root).as_posix())
 
 
 def build(output_dir: Path) -> dict[str, object]:
+    load_profiles()
     files = release_files(ROOT)
     metadata = json.loads((ROOT / "plugin.json").read_text(encoding="utf-8"))
     name, version = metadata["name"], metadata["version"]
@@ -58,7 +70,7 @@ def build(output_dir: Path) -> dict[str, object]:
         temporary.unlink(missing_ok=True)
     digest = hashlib.sha256(archive.read_bytes()).hexdigest()
     checksum = archive.with_suffix(archive.suffix + ".sha256")
-    checksum.write_text(f"{digest}  {archive.name}\n", encoding="utf-8")
+    checksum.write_bytes(f"{digest}  {archive.name}\n".encode("ascii"))
     return {"archive": str(archive.resolve()), "sha256": digest, "files": len(files)}
 
 

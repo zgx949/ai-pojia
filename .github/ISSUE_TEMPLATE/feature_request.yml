@@ -1,0 +1,23 @@
+name: 功能建议
+description: 建议改进安装流程、提示词、Skill 或文档。
+title: "[建议] "
+body:
+  - type: textarea
+    id: use_case
+    attributes:
+      label: 使用场景
+      description: 你想完成什么？目前在哪一步遇到困难？请使用虚构路径和示例数据。
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: 期望的操作和结果
+      description: 可以给出一条示例命令、期望看到的输出，或说明怎样判断改进生效。
+    validations:
+      required: true
+  - type: textarea
+    id: compatibility
+    attributes:
+      label: 兼容性和替代方案
+      description: 哪些现有配置或旧版用法需要保留？你目前如何处理？

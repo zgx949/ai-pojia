@@ -8,11 +8,13 @@ from __future__ import annotations
 import json
 import os
 from pathlib import Path
+import runpy
 import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -118,6 +120,18 @@ class ManageSkillCLITest(unittest.TestCase):
         self.assertEqual(snapshot(self.root), before)
         self.assertFalse(self.skills_dir.exists())
 
+    def test_json_survives_legacy_windows_pipe_encodings(self) -> None:
+        destination = self.skills_dir / "示例"
+        for encoding in ("cp1252", "gbk"):
+            with self.subTest(encoding=encoding):
+                result = subprocess.run(
+                    [sys.executable, str(self.script), "doctor", "--skills-dir", str(destination), "--json"],
+                    cwd=self.repo, capture_output=True, encoding="utf-8", timeout=20,
+                    env=dict(os.environ, PYTHONIOENCODING=encoding),
+                )
+                self.assert_success(result)
+                self.assertEqual(json.loads(result.stdout)["destination"], str(destination / "ai-pojia"))
+
     def test_first_install_copies_the_complete_payload(self) -> None:
         self.install()
         self.assert_payload(self.target, self.payload)
@@ -157,6 +171,41 @@ class ManageSkillCLITest(unittest.TestCase):
         before = snapshot(self.root)
         self.assert_success(self.run_cli("install", "--dry-run"))
         self.assertEqual(snapshot(self.root), before)
+
+    def test_unreadable_source_subtree_does_not_remove_installed_files(self) -> None:
+        self.install()
+        before = snapshot(self.skills_dir)
+        install = runpy.run_path(str(self.script))["install"]
+        scandir = os.scandir
+
+        def deny_references(path):
+            if Path(path) == self.source.resolve() / "references":
+                raise PermissionError("unreadable references")
+            return scandir(path)
+
+        with patch("os.scandir", side_effect=deny_references):
+            with self.assertRaisesRegex(PermissionError, "unreadable references"):
+                install(self.skills_dir, dry_run=False)
+        self.assertEqual(snapshot(self.skills_dir), before)
+
+    def test_failed_update_restores_previous_skill_and_cleans_staging(self) -> None:
+        self.install()
+        before = snapshot(self.target)
+        (self.source / "SKILL.md").write_bytes(b"New version.\n")
+        install = runpy.run_path(str(self.script))["install"]
+        replace = os.replace
+
+        def fail_staged_swap(source, destination):
+            if Path(destination) == self.target and Path(source).name.startswith(".ai-pojia-staging-"):
+                raise PermissionError("swap blocked")
+            return replace(source, destination)
+
+        with patch("os.replace", side_effect=fail_staged_swap):
+            with self.assertRaisesRegex(PermissionError, "swap blocked"):
+                install(self.skills_dir, dry_run=False)
+        self.assertEqual(snapshot(self.target), before)
+        self.assertEqual(self.archives(), [])
+        self.assertEqual(list(self.skills_dir.glob(".ai-pojia-staging-*")), [])
 
     def test_edited_installed_file_blocks_update_and_uninstall(self) -> None:
         self.install()
@@ -213,6 +262,27 @@ class ManageSkillCLITest(unittest.TestCase):
         self.skills_dir.mkdir(parents=True)
         self.make_symlink(self.target, external, directory=True)
         self.assert_modification_is_preserved()
+
+    @unittest.skipUnless(os.name == "nt", "NTFS directory junctions are Windows-only")
+    def test_junctions_cannot_redirect_installation_or_archive(self) -> None:
+        import _winapi
+
+        external = self.root / "unrelated"
+        external.mkdir()
+        self.skills_dir.parent.mkdir(parents=True)
+        _winapi.CreateJunction(str(external), str(self.skills_dir))
+        try:
+            self.assertNotEqual(self.run_cli("install").returncode, 0)
+            self.assertEqual(list(external.iterdir()), [])
+        finally:
+            self.skills_dir.rmdir()
+
+        self.install()
+        (self.source / "SKILL.md").write_bytes(b"New version.\n")
+        backups = self.skills_dir / ".ai-pojia-backups"
+        _winapi.CreateJunction(str(external), str(backups))
+        self.assert_modification_is_preserved()
+        self.assertEqual(list(external.iterdir()), [])
 
     def test_marker_symlink_is_not_followed(self) -> None:
         self.install()
