@@ -1,0 +1,145 @@
+name: Desktop
+
+on:
+  pull_request:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build ${{ matrix.target }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    env:
+      PYTHONUTF8: '1'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-2025
+            target: windows-x64
+            extension: exe
+          - os: macos-15
+            target: macos-arm64
+            extension: zip
+          - os: macos-15-intel
+            target: macos-x64
+            extension: zip
+          - os: ubuntu-24.04
+            target: linux-x64
+            extension: tar.gz
+          - os: ubuntu-24.04-arm
+            target: linux-arm64
+            extension: tar.gz
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - name: Install Tk and a virtual display
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends tk8.6 xvfb xauth fonts-noto-cjk
+      - name: Check Tk and application version
+        id: app
+        shell: python
+        run: |
+          import json
+          import os
+          from pathlib import Path
+          import re
+          import tkinter
+
+          print("Tcl/Tk", tkinter.Tcl().eval("info patchlevel"), tkinter.TkVersion)
+          version = json.loads(Path("plugin.json").read_text(encoding="utf-8"))["version"]
+          if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+(?:-[a-z0-9.-]+)?", version):
+              raise SystemExit("Invalid plugin.json version")
+          tag = f"v{version}"
+          if os.environ["GITHUB_REF_TYPE"] == "tag" and os.environ["GITHUB_REF_NAME"] != tag:
+              raise SystemExit(f"Expected tag {tag} for this commit")
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+              print(f"tag={tag}", file=output)
+      - run: python -m pip install -r requirements-desktop.txt
+      - name: Build and smoke-test on Linux
+        if: runner.os == 'Linux'
+        run: xvfb-run -a python tools/build_desktop.py
+      - name: Build and smoke-test on Windows or macOS
+        if: runner.os != 'Linux'
+        run: python tools/build_desktop.py
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: desktop-${{ matrix.target }}
+          path: dist/ai-pojia-${{ steps.app.outputs.tag }}-${{ matrix.target }}.${{ matrix.extension }}
+          if-no-files-found: error
+          compression-level: 0
+
+  release:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    concurrency:
+      group: desktop-release-${{ github.ref }}
+      cancel-in-progress: false
+    steps:
+      # Never run project code in the job that can publish a release.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: desktop-*
+          path: dist
+          merge-multiple: true
+      - name: Check all five packages and publish a new release
+        working-directory: dist
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="$GITHUB_REF_NAME"
+          prefix="ai-pojia-$tag"
+          files=(
+            "$prefix-windows-x64.exe"
+            "$prefix-macos-arm64.zip"
+            "$prefix-macos-x64.zip"
+            "$prefix-linux-x64.tar.gz"
+            "$prefix-linux-arm64.tar.gz"
+          )
+          for file in "${files[@]}"; do
+            if [[ ! -f "$file" || ! -s "$file" || -L "$file" ]]; then
+              echo "::error::Missing or invalid desktop package $file"
+              exit 1
+            fi
+          done
+          sha256sum -- "${files[@]}" > SHA256SUMS
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release $tag already exists. Nothing changed."
+            exit 0
+          fi
+          url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$tag"
+          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "AI破甲 $tag" --notes-file - "${files[@]}" SHA256SUMS <<EOF
+          ## 下载 AI破甲桌面版
+
+          选择与电脑匹配的版本，无需单独安装 Python。
+
+          | 系统 | 下载 | 打开方式 |
+          | --- | --- | --- |
+          | Windows | [x64]($url/$prefix-windows-x64.exe) | 双击下载的 EXE 文件 |
+          | macOS | [Apple 芯片]($url/$prefix-macos-arm64.zip) · [Intel]($url/$prefix-macos-x64.zip) | 解压 ZIP，双击应用 |
+          | Linux | [x64]($url/$prefix-linux-x64.tar.gz) · [ARM64]($url/$prefix-linux-arm64.tar.gz) | 解压 tar.gz，在图形桌面中运行程序 |
+
+          可用 [SHA256SUMS]($url/SHA256SUMS) 核对下载的文件。当前构建未配置开发者签名或公证，系统可能提示未知发布者。
+
+          Linux 版在 Ubuntu 24.04 图形环境构建和测试，较老的发行版可能缺少所需系统库。
+
+          打开应用后点击开关，同时启用指令和 Skill。关闭开关会恢复原指令并归档 Skill，关闭窗口不影响当前设置。切换完成后，请重新打开 Codex 或开始新会话。[查看使用说明]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$tag/README.md)
+          EOF

@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "ai-pojia",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "按版本管理 Codex 执行指令，搭配本地 DEMO Skill 完成修改、验证与恢复。",
   "author": {
     "name": "左手",

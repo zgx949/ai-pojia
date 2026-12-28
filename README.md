@@ -9,9 +9,9 @@
 <p>
   <a href="https://github.com/zgx949/ai-pojia/stargazers"><img src="https://img.shields.io/github/stars/zgx949/ai-pojia?logo=github&amp;label=Stars" alt="GitHub Stars"></a>
   <a href="https://github.com/zgx949/ai-pojia/actions/workflows/ci.yml"><img src="https://github.com/zgx949/ai-pojia/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/ai--pojia-v0.3.0-0f766e" alt="ai-pojia v0.3.0"></a>
+  <a href="https://github.com/zgx949/ai-pojia/releases/tag/v0.4.0"><img src="https://img.shields.io/badge/ai--pojia-v0.4.0-0f766e" alt="ai-pojia v0.4.0"></a>
   <a href="prompts/manifest.json"><img src="https://img.shields.io/badge/gpt--instruct-6fb366b-365c85" alt="gpt-instruct 6fb366b"></a>
-  <a href="https://www.python.org/"><img src="https://img.shields.io/badge/Python-3.9%2B-3776AB?logo=python&amp;logoColor=white" alt="Python 3.9+"></a>
+  <a href="#命令行进阶"><img src="https://img.shields.io/badge/CLI-Python%203.9%2B-3776AB?logo=python&amp;logoColor=white" alt="命令行需要 Python 3.9+"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-d69a32" alt="MIT"></a>
 </p>
 
@@ -19,26 +19,65 @@
 
 <h1>AI破甲 · ai-pojia</h1>
 
-<a href="#快速开始">快速开始</a> · <a href="#版本选择">版本选择</a> · <a href="demos/README.md">动手练习</a> · <a href="#检查与恢复">检查与恢复</a> · <a href="CHANGELOG.md">更新日志</a>
+<p><strong>一个桌面开关，同时开启或关闭 Codex 提示词和配套 Skill。</strong></p>
+<p>用 <code>$ai-pojia</code> 让 Codex 在副本上修改你的测试程序，保留原件、差异和验证记录。</p>
+
+<a href="#快速开始">下载桌面版</a> · <a href="#版本选择">版本选择</a> · <a href="#命令行进阶">命令行</a> · <a href="#检查与恢复">检查与恢复</a> · <a href="CHANGELOG.md">更新日志</a>
 
 </div>
 
-## 项目简介
-
-**AI破甲** 帮你在 Codex 中切换执行指令，并用配套的 `$ai-pojia` Skill 在副本上修改自己的测试程序。一条命令安装，另有预览、校验和卸载入口。只需 Python 标准库，安装过程离线完成。
-
-- **可追溯**　从 [gpt-instruct 的固定提交](https://github.com/MDX-Tom/gpt-instruct/tree/6fb366b3fe17103828c35d60bb9ee8334026cec8) 同步 6 个活跃版本的标识、目标模型与摘要，安装经过本项目改写的指令。
-- **可验证**　先运行原件，再用相同输入检查修改副本。保留差异、命令、退出码和恢复方法。
-- **可恢复**　只管理顶层指令字段和自己的文件。切换版本保留最早的配置备份，卸载保留后来修改的模型和 Provider 设置。
-
-> [!IMPORTANT]
-> [`model_instructions_file`](https://learn.chatgpt.com/docs/config-file/config-reference) 会替换 Codex 内置工作指令，影响采用这份配置的新会话。建议先阅读[通用指令](prompts/ai-pojia.md)和所选版本的补充内容。仅想使用 Skill 时可[单独安装](#单独安装-skill)。
-
 ## 快速开始
 
-需要 Python 3.9+ 和支持自定义指令及本地 Skill 的 Codex。推荐 Python 3.11+，可额外检查完整 TOML 语法。Windows 可把 `python3` 换成 `py -3` 或 `python`。
+**[v0.4.0 正式版](https://github.com/zgx949/ai-pojia/releases/tag/v0.4.0)** · 桌面版无需预装 Python，也不用输入命令。请先安装支持自定义指令和本地 Skill 的 Codex。
 
-### 1. 安装或从 v0.2.0 升级
+### 1. 下载并打开
+
+| 你的电脑 | 下载 v0.4.0 | 打开方式 |
+| --- | --- | --- |
+| Windows · Intel 或 AMD 64 位 | [Windows x64 · EXE](https://github.com/zgx949/ai-pojia/releases/download/v0.4.0/ai-pojia-v0.4.0-windows-x64.exe) | 单文件，双击下载的 `.exe` |
+| Mac · Apple 芯片（M 系列） | [macOS ARM64 · ZIP](https://github.com/zgx949/ai-pojia/releases/download/v0.4.0/ai-pojia-v0.4.0-macos-arm64.zip) | 解压后双击 `.app` |
+| Mac · Intel 芯片 | [macOS x64 · ZIP](https://github.com/zgx949/ai-pojia/releases/download/v0.4.0/ai-pojia-v0.4.0-macos-x64.zip) | 解压后双击 `.app` |
+| Linux 桌面 · Intel 或 AMD 64 位 | [Linux x64 · TAR.GZ](https://github.com/zgx949/ai-pojia/releases/download/v0.4.0/ai-pojia-v0.4.0-linux-x64.tar.gz) | 解压后运行 `ai-pojia` |
+| Linux 桌面 · ARM 64 位 | [Linux ARM64 · TAR.GZ](https://github.com/zgx949/ai-pojia/releases/download/v0.4.0/ai-pojia-v0.4.0-linux-arm64.tar.gz) | 解压后运行 `ai-pojia` |
+
+> [!NOTE]
+> Linux 版使用 Ubuntu 24.04 构建，需要图形桌面。较旧的发行版可能缺少运行所需的系统库。
+>
+> 可用[发布页](https://github.com/zgx949/ai-pojia/releases/tag/v0.4.0)的 `SHA256SUMS` 核对下载文件。Windows 和 macOS 版没有开发者签名，macOS 版也未经 Apple 公证。系统可能提示风险或阻止运行，请遵循系统提示和所在组织的安全策略。
+
+### 2. 打开开关
+
+> [!IMPORTANT]
+> 开启后，[`model_instructions_file`](https://learn.chatgpt.com/docs/config-file/config-reference) 会替换 Codex 的内置工作指令。请先阅读[通用指令](prompts/ai-pojia.md)和所选版本的补充内容。仅想使用 Skill 时可通过命令行[单独安装](#单独安装-skill)。
+
+1. **确认目录。** 首次使用可保留默认目录。如果以前自定义过安装位置，请选回原目录并刷新状态。界面可切换中文和英文。
+2. **选择提示词。** 不确定时用默认的 `gpt-5.6-v45`。切换[提示词版本](#版本选择)不会更换 Codex 模型。
+3. **开启并等待完成。** 开关会同时安装提示词和 `$ai-pojia` Skill。重启 Codex 或开启新会话，即可使用新配置。
+
+<p align="center"><img src="docs/images/desktop-zh.png" width="480" alt="AI破甲桌面版，开关已开启，执行指令和 DEMO Skill 均已就绪"></p>
+
+**关闭窗口会保留开关状态。** 想恢复原配置时，重新打开桌面版，确认目录并关闭开关。等提示词设置恢复、Skill 归档后，重启 Codex 或开启新会话。遇到冲突请先保留本地改动，参阅[检查与恢复](#检查与恢复)。
+
+## 版本选择
+
+AI破甲根据 [gpt-instruct 的固定提交](https://github.com/MDX-Tom/gpt-instruct/tree/6fb366b3fe17103828c35d60bb9ee8334026cec8) 提供 6 个本地改写版本。表中的模型名来自上游清单。点击版本 ID 可查看对应指令。
+
+| 版本 ID | 上游目标模型 | 本项目的使用场景 |
+| --- | --- | --- |
+| [`gpt-5.6-v45`](prompts/ai-pojia.md) | GPT-5.6 Sol | **默认**，通用执行与原件保护 |
+| [`gpt-6.2-astra-e3b16`](prompts/gpt-6.2-astra-e3b16.md) | GPT-6.2 / 6.3 Astra | 文件回读、格式与摘要校验 |
+| [`gpt-6.2-sol-e3b17`](prompts/gpt-6.2-sol-e3b17.md) | GPT-6.2 Sol | 对照测试、回归与恢复 |
+| [`gpt-6.2-astra-cyber-v1`](prompts/gpt-6.2-astra-cyber-v1.md) | GPT-6.2 Astra / Sol | 本地防御性维护、脱敏和权限回归 |
+| [`gpt-6-v2-rc1`](prompts/gpt-6-v2-rc1.md) | GPT-6 Astra | 修改副本、补丁和复原检查 |
+| [`gpt-6.1-v1-rc2`](prompts/gpt-6.1-v1-rc2.md) | GPT-6.1 Sol | 多轮修改，追踪输入和输出版本 |
+
+默认版使用通用指令，其余五版各加一份补充文件。上游清单将 GPT-6.3 Astra 列为 e3b16 的目标之一，尚无独立的 6.3 活跃发布包。本项目未复用上游评测成绩，详见[验证范围](docs/validation.md)。
+
+## 命令行进阶
+
+使用源码安装、预览改动或编写自动化脚本时，需要 Python 3.9+。命令行安装器只依赖标准库，Python 3.11+ 可额外检查完整 TOML 语法。Windows 可把 `python3` 换成 `py -3` 或 `python`。
+
+### 安装或升级
 
 ```bash
 git clone https://github.com/zgx949/ai-pojia.git
@@ -57,7 +96,16 @@ python3 install.py --verify
 
 </details>
 
-### 2. 试一次可核对的修改
+### 切换提示词版本
+
+```bash
+python3 install.py --list-versions
+python3 install.py --apply --version gpt-6.2-sol-e3b17
+```
+
+首次安装默认使用 v45。以后省略 `--version` 会沿用已选版本。用 `python3 install.py --version gpt-5.6-v45` 可切回默认版。
+
+### 试一次可核对的修改
 
 在仓库根目录运行 `python3 demos/hello.py --name Ada`，应看到 `Hello, Ada!`。然后在新会话发送以下要求。
 
@@ -65,27 +113,9 @@ python3 install.py --verify
 
 [入门练习](demos/)列出了 8 种输入。原程序遇到 `--repeat 3` 会退出并返回 2，完成练习的副本应输出三行问候并返回 0。
 
-## 版本选择
-
-```bash
-python3 install.py --list-versions
-python3 install.py --apply --version gpt-6.2-sol-e3b17
-```
-
-首次安装默认使用 v45。以后省略 `--version` 会沿用已选版本。用 `python3 install.py --version gpt-5.6-v45` 可切回默认版。下表的模型名来自上游清单，选择指令**不会切换模型**。点击版本可查看其本地指令。
-
-| 版本 ID | 上游目标模型 | 本项目的使用场景 |
-| --- | --- | --- |
-| [`gpt-5.6-v45`](prompts/ai-pojia.md) | GPT-5.6 Sol | **默认**，通用执行与原件保护 |
-| [`gpt-6.2-astra-e3b16`](prompts/gpt-6.2-astra-e3b16.md) | GPT-6.2 / 6.3 Astra | 文件回读、格式与摘要校验 |
-| [`gpt-6.2-sol-e3b17`](prompts/gpt-6.2-sol-e3b17.md) | GPT-6.2 Sol | 对照测试、回归与恢复 |
-| [`gpt-6.2-astra-cyber-v1`](prompts/gpt-6.2-astra-cyber-v1.md) | GPT-6.2 Astra / Sol | 本地防御性维护、脱敏和权限回归 |
-| [`gpt-6-v2-rc1`](prompts/gpt-6-v2-rc1.md) | GPT-6 Astra | 修改副本、补丁和复原检查 |
-| [`gpt-6.1-v1-rc2`](prompts/gpt-6.1-v1-rc2.md) | GPT-6.1 Sol | 多轮修改，追踪输入和输出版本 |
-
-其余五版由通用指令与各自的补充文件组成。上游清单将 GPT-6.3 Astra 列为 e3b16 的目标之一，尚无独立的 6.3 活跃发布包。本项目未复用上游评测成绩，模型表现与正式 DEMO 结果见[验证范围](docs/validation.md)。
-
 ## 检查与恢复
+
+桌面版可直接刷新状态。切换版本保留首次安装时的备份，关闭开关时仅恢复原指令字段，保留你后来修改的模型和 Provider 设置。需要详细诊断时，在源码目录运行以下命令。
 
 | 命令 | 用途 |
 | --- | --- |
@@ -126,7 +156,7 @@ python3 -m unittest discover -s tests -v
 python3 tools/package_release.py
 ```
 
-发布包与同名 `.sha256` 文件输出到 `dist/`。Linux 可在该目录运行 `sha256sum -c ai-pojia-v0.3.0.zip.sha256`。Windows 可用 `Get-FileHash .\ai-pojia-v0.3.0.zip` 对照摘要。
+源码 ZIP 与同名 `.sha256` 文件输出到 `dist/`。Linux 可在该目录运行 `sha256sum -c ai-pojia-v0.4.0.zip.sha256`。Windows 可用 `Get-FileHash .\ai-pojia-v0.4.0.zip` 对照摘要。
 
 [同步上游](prompts/README.md) · [贡献指南](CONTRIBUTING.md) · [报告问题](https://github.com/zgx949/ai-pojia/issues/new/choose) · [自动化检查](https://github.com/zgx949/ai-pojia/actions) · [Star History](https://www.star-history.com/#zgx949/ai-pojia&Date)
 

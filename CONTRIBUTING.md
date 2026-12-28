@@ -22,6 +22,20 @@ python3 install.py --codex-dir "$demo_home" --uninstall
 
 检查时应看到提示词已启用、Skill 已安装。`--doctor` 只验证本地状态。模型表现需要单独记录任务、版本与实际结果。
 
+## 桌面版开发与打包
+
+使用带 Tk 的 Python 3.12，在独立虚拟环境中执行下列命令。桌面界面使用 Pillow 绘制图标与控件，打包使用 PyInstaller。通过 Releases 下载的应用自带运行环境。命令行安装器仍只依赖标准库。
+
+```bash
+python -m pip install -r requirements-desktop.txt
+python desktop.py --smoke-test
+python tools/build_desktop.py
+```
+
+运行 `python desktop.py` 可打开窗口。默认使用当前用户的 Codex 目录，调试时请先设置临时 `CODEX_HOME`，并检查窗口中的「目录设置」。`--smoke-test` 忽略个人偏好，在临时目录内开启、切换版本并关闭，检查原配置是否恢复。Linux 需要图形桌面或 Xvfb。
+
+打包脚本只生成当前系统和 CPU 架构的文件，并启动打包后的程序自检。macOS 与 Linux 会先解压再自检。PR 上的 [Desktop 工作流](https://github.com/zgx949/ai-pojia/actions/workflows/desktop.yml) 生成五个平台的测试包。推送与 `plugin.json` 版本一致的 `v*` 标签会在五个构建成功后发布公开 Release，并附 `SHA256SUMS`。工作流保留已有发布。
+
 ## 提交改动
 
 - 修复故障时，用临时目录和虚构配置补充回归测试。涉及升级时，检查旧状态能否读取、手改文件是否保留，以及卸载后其他配置是否仍在。

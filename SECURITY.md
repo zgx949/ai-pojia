@@ -11,6 +11,7 @@
 
 ## 保护本地数据
 
+- 桌面版仅保存语言、版本和自定义路径，不缓存开关状态。偏好文件分别在 Windows 的 `%LOCALAPPDATA%\ai-pojia\desktop.json`、macOS 的 `~/Library/Application Support/ai-pojia/desktop.json` 和 Linux 的 `$XDG_CONFIG_HOME/ai-pojia/desktop.json`（默认 `~/.config/ai-pojia/desktop.json`）。这些文件也可能含有用户名和工作目录。
 - 安装器可能将完整的 `config.toml` 保存到 Codex 目录下的 `.ai-pojia-prompt-backups/`。Skill 归档位于 `skills/.ai-pojia-backups/`。卸载后仍可能留有备份，请按原文件的敏感程度保管。
 - `--doctor --json` 的输出可能包含绝对路径。公开反馈时只摘录必要的状态和已脱敏的报错，不要上传整个 Codex 目录。
 - 若密钥已经公开，请先在对应服务中撤销或轮换，再移除公开内容。

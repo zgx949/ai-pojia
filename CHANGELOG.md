@@ -1,6 +1,13 @@
 # 更新日志
 
-## 0.3.0 · 待发布
+## [0.4.0](https://github.com/zgx949/ai-pojia/releases/tag/v0.4.0) · 桌面开关正式版
+
+- 新增[桌面版下载](README.md#快速开始)。Windows x64 提供单个 EXE，macOS 提供 Apple 芯片和 Intel 两种应用 ZIP，Linux 桌面提供 x64 和 ARM64 两种 TAR.GZ。桌面版无需预装 Python。
+- 一个开关同时管理 Codex 提示词和 `$ai-pojia` Skill。关闭窗口保留当前状态，关闭开关恢复原指令设置并归档 Skill。开启或关闭后请重启 Codex 或新开会话。
+- 支持中英文界面、刷新状态和自定义目录。可从 6 个提示词版本中选择，保留 Codex 当前模型。命令行仍支持预览、校验和单独管理 Skill。
+- Windows 和 macOS 版没有开发者签名，macOS 版未经 Apple 公证。请遵循系统提示和所在组织的安全策略。
+
+## 0.3.0
 
 ### 上游与安装
 

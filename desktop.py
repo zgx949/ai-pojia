@@ -1,0 +1,431 @@
+#!/usr/bin/env python3
+"""AI破甲 desktop switch. Use --smoke-test only for an isolated packaging check."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+import sys
+import tempfile
+import tkinter as tk
+from tkinter import filedialog, font, messagebox, ttk
+
+from PIL import ImageTk
+
+from tools.desktop_art import app_icon, panel, BG, HEIGHT, INK, MUTED, TEAL, WIDTH
+from tools.desktop_service import DesktopError, DesktopService
+from tools.desktop_settings import Preferences, settings_file, system_language
+from tools.manage_prompt import PromptError
+from tools.profiles import ROOT, load_profiles
+
+
+STATUS = {
+    "off": ("未开启", "Off"),
+    "on": ("已开启", "On"),
+    "partial": ("部分开启", "Partly enabled"),
+    "conflict": ("需要检查", "Check settings"),
+}
+MARKS = {
+    "ready": ("已就绪", "Ready", TEAL),
+    "missing": ("未安装", "Absent", MUTED),
+    "update": ("可更新", "Update", "#955709"),
+    "error": ("需检查", "Check", "#955709"),
+}
+TITLES = {
+    "gpt-5.6-v45": ("通用执行 · 默认", "General · default"),
+    "gpt-6-v2-rc1": ("副本与复原", "Patches"),
+    "gpt-6.1-v1-rc2": ("多轮修改", "Revisions"),
+    "gpt-6.2-astra-e3b16": ("产物核验", "Artifacts"),
+    "gpt-6.2-sol-e3b17": ("回归测试", "Regression"),
+    "gpt-6.2-astra-cyber-v1": ("防御性维护", "Defensive review"),
+}
+
+
+def component_mark(report: dict) -> str:
+    if report["status"] == "installed":
+        return "update" if report.get("update_available") else "ready"
+    return "missing" if report["status"] == "missing" else "error"
+
+
+class SwitchWindow:
+    def __init__(self, root: tk.Tk, preferences: Path):
+        self.root, self.file = root, preferences
+        self.prefs = Preferences.load(preferences)
+        self.version = json.loads((ROOT / "plugin.json").read_bytes())["version"]
+        self.manifest, profiles = load_profiles()
+        self.versions = list(profiles)
+        self.selected = self.prefs.version if self.prefs.version in profiles else self.manifest["default_version"]
+        self.busy = False
+        self.changed = False
+        self.actions = {}
+        self.focus_key = None
+        self.fonts = {}
+        self.scale = self.display_scale()
+        self.family = self.ui_font()
+        self.icon = ImageTk.PhotoImage(app_icon(self.px(64)))
+        root.iconphoto(True, self.icon)
+        root.resizable(False, False)
+        root.configure(background=BG)
+        self.canvas = tk.Canvas(root, width=self.px(WIDTH), height=self.px(HEIGHT),
+                                bg=BG, highlightthickness=0, borderwidth=0, takefocus=True)
+        self.canvas.pack()
+        self.canvas.bind("<Motion>", self.hover)
+        self.canvas.bind("<Leave>", lambda _: self.outline(None))
+        self.canvas.bind("<ButtonRelease-1>", self.click)
+        root.bind("<Tab>", lambda e: self.navigate(-1 if e.state & 1 else 1))
+        if sys.platform.startswith("linux"):
+            root.bind("<ISO_Left_Tab>", lambda _: self.navigate(-1))
+        root.bind("<Return>", self.invoke_focus)
+        root.bind("<space>", self.invoke_focus)
+        root.bind("<F5>", lambda _: self.refresh())
+        root.protocol("WM_DELETE_WINDOW", self.close)
+        self.canvas.focus_set()
+        self.connect()
+
+    def tr(self, zh, en):
+        return zh if self.prefs.language == "zh" else en
+
+    def display_scale(self):
+        dpi = self.root.winfo_fpixels("1i") / 96
+        if sys.platform == "darwin":
+            dpi = 1
+        return min(max(1, dpi), (self.root.winfo_screenheight()-95)/HEIGHT,
+                   (self.root.winfo_screenwidth()-32)/WIDTH)
+
+    def px(self, size):
+        return round(size * self.scale)
+
+    def ui_font(self):
+        families = set(font.families(self.root))
+        for name in ("Microsoft YaHei UI", "PingFang SC", "Noto Sans CJK SC", "Segoe UI", "DejaVu Sans"):
+            if name in families:
+                return name
+        return font.nametofont("TkDefaultFont").actual("family")
+
+    def connect(self):
+        p = self.prefs
+        self.service = DesktopService(Path(p.codex) if p.codex else None, Path(p.skills) if p.skills else None)
+        self.changed = False
+        self.refresh()
+
+    def refresh(self):
+        if self.busy:
+            return
+        self.report = self.service.status()
+        if self.report["prompt"]["status"] == "installed" and self.report["version"] in self.versions:
+            self.selected = self.report["version"]
+        self.draw()
+
+    def label(self, x, y, text, size=14, color=INK, bold=False, anchor="w", limit=None):
+        key = (size, bold)
+        if key not in self.fonts:
+            self.fonts[key] = font.Font(root=self.root, family=self.family, size=-self.px(size),
+                                        weight="bold" if bold else "normal")
+        face = self.fonts[key]
+        if limit and face.measure(text) > self.px(limit):
+            while text and face.measure(text + "…") > self.px(limit):
+                text = text[:-1]
+            text += "…"
+        self.canvas.create_text(self.px(x), self.px(y), text=text, anchor=anchor, font=face, fill=color)
+
+    def draw(self):
+        t = self.tr
+        self.root.title(t("AI破甲", "ai-pojia") + "  ·  Codex")
+        self.canvas.delete("all")
+        report = self.report
+        state = report["state"]
+        marks = [component_mark(report[k]) for k in ("prompt", "skill")]
+        self.background = ImageTk.PhotoImage(panel(self.scale, state, marks, self.busy))
+        self.canvas.create_image(0, 0, anchor="nw", image=self.background)
+        self.label(77, 40, t("AI破甲", "ai-pojia"), 23, INK, True)
+        self.label(t(164, 182), 43, "v" + self.version, 13, MUTED)
+        self.label(407, 41, t("EN", "中文"), 14, MUTED, True, "center")
+        self.label(487, 41, t("刷新", "Refresh"), 13, MUTED)
+        self.label(68, 114, t("Codex 工作指令", "Codex instructions"), 14, "#c1d9e6", True)
+        self.label(47, 157, t("处理中…", "Working…") if self.busy else t(*STATUS[state]),
+                   32, "#ffffff", True)
+        hint = {
+            "off": ("开启将替换 Codex 内置指令并安装 Skill", "Replace built-in instructions and install the Skill."),
+            "on": ("关闭将恢复原指令，并归档 Skill", "Switch off to restore instructions and archive the Skill."),
+            "partial": ("点击开关，选择补全安装或恢复原配置", "Choose to complete setup or restore the original."),
+            "conflict": ("点击查看详情，已保留本地文件", "Review details. Local edits are protected."),
+        }
+        self.label(49, 211, t(*hint[state]), 14, "#c7dfea", limit=460)
+        self.label(81, 296, t("指令版本", "Profile"), 15, INK, True)
+        self.label(472, 296, self.selected, 14, TEAL, True, "e", 300)
+        for y, title, mark in zip((357, 412), (t("执行指令", "Instructions"), "DEMO Skill"), marks):
+            self.label(81, y, title, 15)
+            zh, en, color = MARKS[mark]
+            self.label(460, y, t(zh, en), 13, color, True, "center")
+        self.label(58, 479, t("目录设置", "Folders"), 14, MUTED)
+        self.actions = {
+            "power": ((382, 123, 520, 204), self.toggle),
+            "profile": ((36, 274, 523, 319), self.pick_version),
+            "folders": ((19, 460, 135, 498), self.folders),
+            "refresh": ((452, 22, 545, 61), self.refresh),
+            "language": ((382, 22, 431, 61), self.language),
+        }
+        footer = t("仅操作本地文件，不切换模型", "Local files only. Your model stays the same.")
+        if self.changed:
+            footer = t("请重启 Codex 或开启新会话", "Restart Codex or start a new session.")
+        if state == "conflict":
+            footer = t("查看详情与恢复选项", "Review and restore")
+            self.actions["details"] = ((312, 460, 537, 498), self.conflict)
+        elif report["update_available"] and state == "on":
+            footer = t("有可用更新，点击应用", "Update installed files")
+            self.actions["update"] = ((312, 460, 537, 498), lambda: self.apply(self.selected))
+        elif report["prompt"].get("warnings"):
+            footer = t("查看配置提示", "Configuration notes")
+            self.actions["warnings"] = ((312, 460, 537, 498), self.warnings)
+        active = len(self.actions) > 5
+        self.label(533, 479, footer, 13, TEAL if active or self.changed else MUTED, active, "e", 385)
+        if self.busy:
+            self.actions.clear()
+        self.outline(self.focus_key)
+
+    def key_at(self, event):
+        for name, (bounds, _) in self.actions.items():
+            x, y, right, bottom = map(self.px, bounds)
+            if x <= event.x <= right and y <= event.y <= bottom:
+                return name
+        return None
+
+    def outline(self, key):
+        self.canvas.delete("focus")
+        if key in self.actions:
+            bounds = self.actions[key][0]
+            self.canvas.create_rectangle(*map(self.px, bounds), tags="focus", outline="#3bb9af",
+                                         width=self.px(2), dash=(3, 2))
+
+    def hover(self, event):
+        key = self.key_at(event)
+        self.canvas.configure(cursor="hand2" if key else "")
+        self.canvas.delete("focus")
+        if key:
+            self.focus_key = key
+
+    def click(self, event):
+        key = self.key_at(event)
+        if key:
+            self.focus_key = None
+            self.actions[key][1]()
+
+    def navigate(self, step):
+        keys = list(self.actions)
+        if keys:
+            start = keys.index(self.focus_key) if self.focus_key in keys else (-1 if step > 0 else 0)
+            self.focus_key = keys[(start + step) % len(keys)]
+            self.outline(self.focus_key)
+        return "break"
+
+    def invoke_focus(self, _):
+        if self.focus_key in self.actions:
+            self.actions[self.focus_key][1]()
+        return "break"
+
+    def save(self):
+        try:
+            self.prefs.save(self.file)
+        except (OSError, ValueError, PromptError):
+            messagebox.showwarning("AI破甲", self.tr("无法保存窗口偏好，请检查目录权限。",
+                                        "Cannot save preferences. Check folder permissions."), parent=self.root)
+            return False
+        return True
+
+    def language(self):
+        self.prefs.language = self.tr("en", "zh")
+        self.save()
+        self.draw()
+
+    def pick_version(self):
+        t = self.tr
+        if hasattr(self, "menu"):
+            self.menu.destroy()
+        self.menu = menu = tk.Menu(self.root, tearoff=False)
+        for version in self.versions:
+            description = t(*TITLES.get(version, ("", "")))
+            mark = "✓  " if version == self.selected else "     "
+            menu.add_command(label=f"{mark}{version}    {description}",
+                             command=lambda v=version: self.choose(v))
+        menu.tk_popup(self.canvas.winfo_rootx()+self.px(150), self.canvas.winfo_rooty()+self.px(313))
+
+    def choose(self, version):
+        if self.report["state"] == "on":
+            self.apply(version)
+        else:
+            self.selected = version
+            self.prefs.version = version
+            self.save()
+            self.draw()
+
+    def toggle(self):
+        state = self.report["state"]
+        if state == "conflict":
+            self.conflict()
+        elif state == "partial":
+            choice = messagebox.askyesnocancel(
+                "AI破甲", self.tr("仅有一项组件已安装。\n\n选“是”补全安装，选“否”关闭并恢复，或取消。",
+                               "Only one component is installed.\n\nYes finishes setup. No restores the original."),
+                parent=self.root)
+            if choice is not None:
+                self.apply(self.selected if choice else None)
+        else:
+            self.apply(self.selected if state == "off" else None)
+
+    def apply(self, version):
+        if self.busy:
+            return
+        self.busy = True
+        self.draw()
+        self.root.update_idletasks()
+        error = None
+        try:
+            new = self.service.enable(version) if version else self.service.disable()
+            if new["state"] != ("on" if version else "off") or (version and new["update_available"]):
+                raise DesktopError(self.tr("状态校验失败，请刷新并检查安装目录。", "Check the target folders and refresh."))
+            self.prefs.version = version or self.selected
+            self.selected = self.prefs.version
+            self.changed = True
+            self.save()
+        except DesktopError as exc:
+            error = str(exc)
+        finally:
+            self.busy = False
+            self.refresh()
+        if error:
+            messagebox.showerror(self.tr("操作未完成", "Change incomplete"), error, parent=self.root)
+
+    def warnings(self):
+        messagebox.showwarning("Codex", "\n".join(self.report["prompt"]["warnings"]), parent=self.root)
+
+    def conflict(self):
+        reasons = []
+        for name, key in (("Codex", "prompt"), ("Skill", "skill")):
+            data = self.report[key]
+            if component_mark(data) == "error":
+                reasons.append(name + " · " + (data.get("error") or data.get("message", "")))
+        question = self.tr("尝试关闭并恢复原配置吗？手动改过的文件将保留。",
+                           "Try to turn off and restore? Edited files will be kept.")
+        if messagebox.askokcancel("AI破甲", "\n\n".join(reasons + [question]), default="cancel", parent=self.root):
+            self.apply(None)
+
+    def folders(self):
+        t = self.tr
+        window = tk.Toplevel(self.root)
+        window.title(t("目录设置", "Folders"))
+        window.transient(self.root)
+        window.resizable(False, False)
+        frame = ttk.Frame(window, padding=20)
+        frame.pack()
+        defaults = DesktopService()
+        values = [tk.StringVar(value=str(self.service.codex_dir)), tk.StringVar(value=str(self.service.skills_dir))]
+        custom = [self.prefs.codex, self.prefs.skills]
+
+        def select(index):
+            location = filedialog.askdirectory(parent=window, initialdir=values[index].get(), mustexist=True)
+            if location:
+                values[index].set(location)
+                custom[index] = location
+                if index == 0 and not custom[1]:
+                    values[1].set(str(Path(location) / "skills"))
+
+        def reset():
+            custom[:] = ["", ""]
+            values[0].set(str(defaults.codex_dir))
+            values[1].set(str(defaults.skills_dir))
+
+        def commit():
+            previous = self.prefs.codex, self.prefs.skills
+            self.prefs.codex, self.prefs.skills = custom
+            if self.save():
+                window.destroy()
+                self.connect()
+            else:
+                self.prefs.codex, self.prefs.skills = previous
+
+        for i, title in enumerate((t("Codex 配置目录", "Codex home"), t("Skill 父目录", "Skills folder"))):
+            ttk.Label(frame, text=title).grid(row=2*i, column=0, sticky="w", pady=(8, 4))
+            ttk.Entry(frame, textvariable=values[i], state="readonly", width=38).grid(row=2*i+1, column=0)
+            ttk.Button(frame, text=t("选择…", "Choose…"), command=lambda j=i: select(j)).grid(
+                row=2*i+1, column=1, padx=(10, 0))
+        note = t("更改目录只切换管理位置。原目录中的配置保持不变。",
+                 "Switching folders leaves your previous installation in place.")
+        ttk.Label(frame, text=note, wraplength=self.px(390)).grid(row=4, columnspan=2, sticky="w", pady=16)
+        ttk.Button(frame, text=t("使用默认目录", "Defaults"), command=reset).grid(row=5, column=0, sticky="w")
+        ttk.Button(frame, text=t("确定", "Save"), command=commit).grid(row=5, column=1, sticky="e")
+        window.bind("<Escape>", lambda _: window.destroy())
+        window.wait_visibility()
+        window.grab_set()
+
+    def close(self):
+        if not self.busy:
+            self.root.destroy()
+
+
+def smoke_test(root):
+    """Exercise the real window and managers without touching a user's client."""
+    with tempfile.TemporaryDirectory(prefix="ai-pojia-test-") as folder:
+        base = Path(folder)
+        home = base / "Codex"
+        home.mkdir()
+        original = b"model_instructions_file = 'my.md'\r\nmodel = 'fixture'\r\n"
+        config = home / "config.toml"
+        config.write_bytes(original)
+        settings = base / "prefs.json"
+        Preferences("zh", codex=str(home)).save(settings)
+        ui = SwitchWindow(root, settings)
+        root.update()
+        if ui.report["state"] != "off" or config.read_bytes() != original:
+            raise RuntimeError("Unexpected startup state")
+        ui.canvas.event_generate("<ButtonRelease-1>", x=ui.px(446), y=ui.px(164))
+        if ui.report["state"] != "on":
+            # The window is withdrawn in headless builds. Dispatch to the same
+            # click handler when Tk doesn't deliver events to hidden widgets.
+            event = tk.Event()
+            event.x, event.y = ui.px(446), ui.px(164)
+            ui.click(event)
+        if ui.report["state"] != "on":
+            raise RuntimeError("Switch did not enable both components")
+        ui.choose(ui.versions[-1])
+        if ui.report["state"] != "on" or ui.report["version"] != ui.versions[-1]:
+            raise RuntimeError("Packaged profile did not load")
+        ui.language()
+        ui.toggle()
+        if ui.report["state"] != "off" or config.read_bytes() != original:
+            raise RuntimeError("Failed to restore fixture")
+
+
+def main():
+    testing = sys.argv[1:] == ["--smoke-test"]
+    root = None
+    try:
+        if sys.platform == "win32":
+            import ctypes
+            ctypes.windll.user32.SetProcessDPIAware()
+        root = tk.Tk()
+        root.withdraw()
+        if testing:
+            def fail(*args, **kwargs):
+                raise RuntimeError(str(args))
+            messagebox.showerror = messagebox.showwarning = fail
+            smoke_test(root)
+            root.destroy()
+            return 0
+        SwitchWindow(root, settings_file())
+        root.deiconify()
+        root.mainloop()
+        return 0
+    except Exception as exc:
+        if testing:
+            if sys.stderr:
+                import traceback
+                traceback.print_exc()
+            return 1
+        if root is not None:
+            msg = "无法启动，请检查应用文件和偏好设置。" if system_language() == "zh" else "Check the app and preferences."
+            messagebox.showerror("AI破甲", f"{msg}\n{settings_file()}\n{type(exc).__name__}", parent=root)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
