@@ -8,9 +8,13 @@ import os
 from pathlib import Path
 import re
 import stat
+import sys
 from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
+if sys.platform == "darwin" and getattr(sys, "frozen", False):
+    # Read real data directories, not PyInstaller's macOS Frameworks symlinks.
+    ROOT = Path(sys.executable).parent.parent / "Resources"
 PROMPTS = ROOT / "prompts"
 MANIFEST = PROMPTS / "manifest.json"
 BASE_VERSION = "gpt-5.6-v45"

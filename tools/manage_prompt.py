@@ -22,7 +22,7 @@ import re
 import stat
 import sys
 import tempfile
-from typing import Any, Dict, Optional, Tuple
+from typing import Any, Callable, Dict, Optional, Tuple
 import uuid
 
 if __name__ == "__main__":
@@ -369,7 +369,14 @@ def result(action: str, root: Path) -> Dict[str, Any]:
     return {"action": action, "codex_dir": str(root), "profile": str(root / PROFILE)}
 
 
-def install(root: Path, dry_run: bool = False, version: Optional[str] = None) -> Dict[str, Any]:
+# Called only on a real write, while the prompt lock is still held. Keep these
+# snapshots in process: they can include private configuration values.
+Snapshot = Dict[str, Optional[bytes]]
+ChangeCallback = Callable[[Snapshot, Snapshot], None]
+
+
+def install(root: Path, dry_run: bool = False, version: Optional[str] = None, *,
+            on_change: Optional[ChangeCallback] = None) -> Dict[str, Any]:
     directory(root, absent_ok=True)
     before = snapshot(root)
     state = read_state(root)
@@ -407,11 +414,14 @@ def install(root: Path, dry_run: bool = False, version: Optional[str] = None) ->
         after = {PROFILE: source, "config.toml": new_config,
                  STATE: (json.dumps(new_state, ensure_ascii=False, indent=2) + "\n").encode("utf-8")}
         apply_transaction(root, before, after)
+        if on_change is not None:
+            on_change(before, after)
     return dict(result("install", root), status="updated" if state else "installed",
                 backup=str(root / BACKUPS / saved), **info)
 
 
-def uninstall(root: Path, dry_run: bool = False) -> Dict[str, Any]:
+def uninstall(root: Path, dry_run: bool = False, *,
+              on_change: Optional[ChangeCallback] = None) -> Dict[str, Any]:
     directory(root, absent_ok=True)
     before = snapshot(root)
     state = read_state(root)
@@ -441,7 +451,10 @@ def uninstall(root: Path, dry_run: bool = False) -> Dict[str, Any]:
         if snapshot(root) != before:
             raise PromptError("操作期间文件发生变化，未写入")
         saved = backup(root, before)
-        apply_transaction(root, before, {"config.toml": restored, PROFILE: None, STATE: None})
+        after = {"config.toml": restored, PROFILE: None, STATE: None}
+        apply_transaction(root, before, after)
+        if on_change is not None:
+            on_change(before, after)
     return dict(result("uninstall", root), status="removed", backup=str(root / BACKUPS / saved))
 
 

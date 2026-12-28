@@ -27,6 +27,8 @@ import uuid
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
+if sys.platform == "darwin" and getattr(sys, "frozen", False):
+    PROJECT_ROOT = Path(sys.executable).parent.parent / "Resources"
 SOURCE = PROJECT_ROOT / "skills" / "ai-pojia"
 SKILL_NAME = "ai-pojia"
 STATE_NAME = ".ai-pojia-install.json"
