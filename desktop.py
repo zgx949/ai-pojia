@@ -3,14 +3,13 @@
 
 from __future__ import annotations
 
+from io import BytesIO
 import json
 from pathlib import Path
 import sys
 import tempfile
 import tkinter as tk
 from tkinter import filedialog, font, messagebox, ttk
-
-from PIL import ImageTk
 
 from tools.desktop_art import app_icon, panel, BG, HEIGHT, INK, MUTED, TEAL, WIDTH
 from tools.desktop_service import DesktopError, DesktopService
@@ -41,6 +40,13 @@ TITLES = {
 }
 
 
+def tk_image(image) -> tk.PhotoImage:
+    """Use native Tk 8.6 PNG support, independent of optional Pillow Tk bindings."""
+    with BytesIO() as data:
+        image.save(data, format="PNG", compress_level=1)
+        return tk.PhotoImage(data=data.getvalue(), format="png")
+
+
 def component_mark(report: dict) -> str:
     if report["status"] == "installed":
         return "update" if report.get("update_available") else "ready"
@@ -62,7 +68,7 @@ class SwitchWindow:
         self.fonts = {}
         self.scale = self.display_scale()
         self.family = self.ui_font()
-        self.icon = ImageTk.PhotoImage(app_icon(self.px(64)))
+        self.icon = tk_image(app_icon(self.px(64)))
         root.iconphoto(True, self.icon)
         root.resizable(False, False)
         root.configure(background=BG)
@@ -135,7 +141,7 @@ class SwitchWindow:
         report = self.report
         state = report["state"]
         marks = [component_mark(report[k]) for k in ("prompt", "skill")]
-        self.background = ImageTk.PhotoImage(panel(self.scale, state, marks, self.busy))
+        self.background = tk_image(panel(self.scale, state, marks, self.busy))
         self.canvas.create_image(0, 0, anchor="nw", image=self.background)
         self.label(77, 40, t("AI破甲", "ai-pojia"), 23, INK, True)
         self.label(t(164, 182), 43, "v" + self.version, 13, MUTED)
