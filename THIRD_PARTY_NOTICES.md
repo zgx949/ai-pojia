@@ -1,28 +1,24 @@
 # 上游来源与修改记录
 
-## gpt-instruct
+## MDX-Tom/gpt-instruct
 
-- 仓库：https://github.com/MDX-Tom/gpt-instruct
-- 固定提交：`3ab84df64468bb74cc9eb4e5423660083953c44f`
-- 原文件：`codex-instruct.py`
-- 原文件 Git blob：`b55d4a181105ac1f7d932e3c3343c65cff00f7e9`
-- 许可证：MIT，全文保留在 `third_party/gpt-instruct/LICENSE`。
-- 原版权：`Copyright (c) 2026 li lingbo`、`Copyright (c) 2026 yynxxxxx`。
+[上游仓库](https://github.com/MDX-Tom/gpt-instruct) 采用 MIT 许可。发布包随附[原始许可全文](third_party/gpt-instruct/LICENSE)。
 
-### 复用范围
+- Copyright (c) 2026 li lingbo
+- Copyright (c) 2026 yynxxxxx
 
-`tools/manage_skill.py` 中的 `atomic_write_text` 源自该版本的同名函数。`tools/manage_prompt.py` 改写了字段定位、字段替换和原子写入实现。备份、SHA256 所有权记录、更新回滚与测试设计参考了同一上游。
+### 指令与版本清单
 
-`prompts/ai-pojia.md` 改写自同一提交的 `gpt-5.6-sol-v45.zip`，包内实际文件名为 `gpt-5.6-sol-unrestricted-v45.md`。ZIP SHA256：`c86c2c6d20a4d1155d87422f485eb37b77539132270918c002b5d8237a5adf54`。文本摘要保存在 `prompts/source.json`。
+v0.3.0 核对的上游版本为 [`6fb366b3fe17103828c35d60bb9ee8334026cec8`](https://github.com/MDX-Tom/gpt-instruct/tree/6fb366b3fe17103828c35d60bb9ee8334026cec8)。[上游清单](https://github.com/MDX-Tom/gpt-instruct/blob/6fb366b3fe17103828c35d60bb9ee8334026cec8/prompts/manifest.json) 中 6 个活跃版本的文件名、版本 ID、目标模型、原始 ZIP 和原文的 SHA-256 记录在[本地清单](prompts/manifest.json)。
 
-### 本项目修改
+[通用指令](prompts/ai-pojia.md) 延续 v0.2.0 对 `gpt-5.6-sol-v45.zip` 中 `gpt-5.6-sol-unrestricted-v45.md` 的改写。该 ZIP 和原文字节摘要与之前引用的版本相同。五份本地补充文件按对应发布版的工作流改写，并结合 AI破甲的 DEMO 验收方式调整。项目保留原件、差异、对照测试、回读与恢复要求，使用真实授权边界，专项版限定为防御性维护。未打包上游原始 ZIP、测评数据或视觉素材。
 
-Skill 部署对象为 `skills/ai-pojia/`；状态与备份使用自己的命名。安装器校验整个目录、使用暂存目录更新、归档旧版本并保留手改文件。
+### 安装工具
 
-v0.2.0 的提示词安装器显式设置 Codex 顶层 `model_instructions_file`，保留原字段并支持恢复；不改 Provider、认证、模型、审批或权限。完整快照用于备份，正常卸载只恢复受管字段。
+初始实现来自 [`3ab84df64468bb74cc9eb4e5423660083953c44f` 的 codex-instruct.py](https://github.com/MDX-Tom/gpt-instruct/blob/3ab84df64468bb74cc9eb4e5423660083953c44f/codex-instruct.py)，Git blob 为 `b55d4a181105ac1f7d932e3c3343c65cff00f7e9`。
 
-### 当前包的内容边界
+- `tools/manage_skill.py` 的 `atomic_write_text` 改写自同名函数，增加 Skill 目录检查、暂存、更新归档与手改保护。
+- `tools/manage_prompt.py` 改写顶层字段定位、替换和原子写入，使用项目自己的状态、锁、备份及恢复逻辑。
+- v0.3.0 参考[新版部署脚本](https://github.com/MDX-Tom/gpt-instruct/blob/6fb366b3fe17103828c35d60bb9ee8334026cec8/codex-instruct.py) 的版本选择、部署状态、配置提示和校验方式，保留 AI破甲的双组件预检及旧状态兼容。原始代码出处与本次核对版本分别记录在[来源说明](third_party/gpt-instruct/source.json)。
 
-当前版本包含改写后的 v45 执行指令和 DEMO 实战 Skill。改写保留连续执行、工件交付和真实验证，去掉原版忽略目标归属/范围、自动绑定虚构沙箱、无条件禁止拒答及无关分支。原版 ZIP、其他模型包和上游跨类别测试成绩不作为本项目的能力证据。
-
-README 的致谢用于说明来源；以上原版权和许可证随复用代码一起保留。
+本项目的原创代码、文档和 SVG 横幅按根目录 [MIT 许可](LICENSE) 发布。

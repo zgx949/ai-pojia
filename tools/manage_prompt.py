@@ -25,16 +25,24 @@ import tempfile
 from typing import Any, Dict, Optional, Tuple
 import uuid
 
+if __name__ == "__main__":
+    sys.dont_write_bytecode = True  # Read-only operations must not create __pycache__.
+    from profiles import BASE_VERSION, DIGEST, PROMPTS, VERSION, is_link, load_profiles
+else:
+    from .profiles import BASE_VERSION, DIGEST, PROMPTS, VERSION, is_link, load_profiles
 
-ROOT = Path(__file__).resolve().parents[1]
-SOURCE = ROOT / "prompts" / "ai-pojia.md"
+try:
+    import tomllib
+except ModuleNotFoundError:  # Python 3.9 and 3.10 still use the conservative field scanner.
+    tomllib = None
+
+
 PROFILE = "ai-pojia-instructions.md"
 STATE = ".ai-pojia-prompt-state.json"
 BACKUPS = ".ai-pojia-prompt-backups"
 LOCK = ".ai-pojia-prompt.lock"
 ASSIGNMENT = re.compile(r'''^\s*(?:model_instructions_file|"model_instructions_file"|'model_instructions_file')\s*=\s*(.*)$''')
 VALUE = re.compile(r'''(?:"(?:[^"\\\r\n]|\\[^\r\n])*"|'[^'\r\n]*')\s*(?:\#.*)?$''')
-DIGEST = re.compile(r"[a-f0-9]{64}\Z")
 BACKUP_NAME = re.compile(r"[0-9]{8}T[0-9]{12}Z-[a-f0-9]{12}\Z")
 
 
@@ -47,8 +55,8 @@ def digest(data: bytes) -> str:
 
 
 def directory(path: Path, *, absent_ok: bool = False) -> None:
-    if path.is_symlink():
-        raise PromptError("拒绝符号链接目录: {}".format(path))
+    if is_link(path):
+        raise PromptError("拒绝符号链接或联接目录: {}".format(path))
     if not path.exists():
         if absent_ok:
             return
@@ -160,6 +168,26 @@ def current_field(text: str) -> Optional[str]:
     return lines[index].rstrip("\r\n") if index is not None else None
 
 
+def config_warnings(text: str) -> list[str]:
+    """Check the TOML without printing provider values or private paths."""
+    warnings = []
+    current_field(text)
+    if tomllib is None:
+        return ["Python < 3.11，仅检查了顶层指令字段，未完整解析 TOML。"]
+    try:
+        config = tomllib.loads(text)
+    except tomllib.TOMLDecodeError as error:
+        raise PromptError("config.toml 语法无效，请先修复配置。") from error
+    profiles = config.get("profiles")
+    if isinstance(profiles, dict) and any(
+        isinstance(p, dict) and "model_instructions_file" in p for p in profiles.values()
+    ):
+        warnings.append("profiles 中另有 model_instructions_file，可能覆盖顶层指令。")
+    if "experimental_instructions_file" in config:
+        warnings.append("请检查旧字段 experimental_instructions_file 是否仍在使用。")
+    return warnings
+
+
 def replace_field(text: str, replacement: Optional[str]) -> str:
     index, first_table, lines = instruction_slot(text)
     if index is not None:
@@ -181,6 +209,22 @@ def managed_line(root: Path) -> str:
     return "model_instructions_file = " + json.dumps(str(root / PROFILE), ensure_ascii=False)
 
 
+def matches_root(line: object, root: Path) -> bool:
+    if not isinstance(line, str):
+        return False
+    if line == managed_line(root):
+        return True
+    try:
+        raw = json.loads(line.removeprefix("model_instructions_file = "))
+        if not isinstance(raw, str):
+            return False
+        saved = Path(raw)
+        return (saved.is_absolute() and line == managed_line(saved.parent)
+                and not is_link(saved.parent) and saved.parent.samefile(root))
+    except (OSError, ValueError):
+        return False
+
+
 def read_state(root: Path) -> Optional[Dict[str, Any]]:
     raw = read_regular(root / STATE)
     if raw is None:
@@ -192,11 +236,16 @@ def read_state(root: Path) -> Optional[Dict[str, Any]]:
     expected = {"schema_version", "profile", "original_field", "config_before_existed",
                 "config_before_sha256", "clean_config_sha256", "baseline_backup",
                 "managed_line", "prompt_sha256", "installed_at"}
-    if not isinstance(value, dict) or set(value) != expected:
+    if not isinstance(value, dict) or type(value.get("schema_version")) is not int:
         raise PromptError("提示词管理状态结构无效")
-    if type(value["schema_version"]) is not int or value["schema_version"] != 1 or value["profile"] != PROFILE:
+    if value["schema_version"] == 2:
+        expected.add("prompt_version")
+        version = value.get("prompt_version")
+        if not isinstance(version, str) or not VERSION.fullmatch(version):
+            raise PromptError("无效的已安装提示词版本")
+    if set(value) != expected or value["schema_version"] not in (1, 2) or value["profile"] != PROFILE:
         raise PromptError("提示词管理状态版本或身份无效")
-    if type(value["config_before_existed"]) is not bool or value["managed_line"] != managed_line(root):
+    if type(value["config_before_existed"]) is not bool or not matches_root(value["managed_line"], root):
         raise PromptError("提示词管理路径或状态无效")
     for key in ("config_before_sha256", "clean_config_sha256", "prompt_sha256"):
         if not isinstance(value[key], str) or not DIGEST.fullmatch(value[key]):
@@ -215,13 +264,20 @@ def read_state(root: Path) -> Optional[Dict[str, Any]]:
     return value
 
 
-def source_bytes() -> bytes:
-    directory(SOURCE.parent)
-    data = read_regular(SOURCE)
-    if data is None or not data.strip():
-        raise PromptError("打包的提示词缺失或为空: {}".format(SOURCE))
-    data.decode("utf-8")
-    return data
+def select_profile(state: Optional[dict], requested: Optional[str] = None) -> tuple[dict, bytes]:
+    manifest, profiles = load_profiles()
+    installed = state.get("prompt_version", BASE_VERSION) if state else None
+    selected = requested if requested is not None else installed or manifest["default_version"]
+    if selected not in profiles:
+        raise PromptError("无此提示词版本，请用 --list-versions 查看并显式选择可用版本。")
+    metadata = {
+        "version": selected, "source_sha256": digest(profiles[selected]),
+        "upstream_commit": manifest["commit"], "verified_versions": len(profiles),
+        "source_files": [str(PROMPTS / "ai-pojia.md")],
+    }
+    if selected != BASE_VERSION:
+        metadata["source_files"].append(str(PROMPTS / f"{selected}.md"))
+    return metadata, profiles[selected]
 
 
 def verify_managed(root: Path, state: Dict[str, Any]) -> bytes:
@@ -313,31 +369,33 @@ def result(action: str, root: Path) -> Dict[str, Any]:
     return {"action": action, "codex_dir": str(root), "profile": str(root / PROFILE)}
 
 
-def install(root: Path, dry_run: bool = False) -> Dict[str, Any]:
+def install(root: Path, dry_run: bool = False, version: Optional[str] = None) -> Dict[str, Any]:
     directory(root, absent_ok=True)
-    source = source_bytes()
     before = snapshot(root)
     state = read_state(root)
+    info, source = select_profile(state, version)
     raw_config = before["config.toml"]
     config = (raw_config or b"").decode("utf-8")
+    info["warnings"] = config_warnings(config)
     previous = current_field(config)
     if state:
         verify_managed(root, state)
-        if digest(source) == state["prompt_sha256"]:
-            return dict(result("install", root), status="unchanged", source_sha256=digest(source))
+        if info["source_sha256"] == state["prompt_sha256"] and info["version"] == state.get("prompt_version"):
+            return dict(result("install", root), status="unchanged", **info)
     elif before[PROFILE] is not None:
         raise PromptError("同名提示词不受本安装器管理，未覆盖")
     directory(root / BACKUPS, absent_ok=True)
+    line = state["managed_line"] if state else managed_line(root)
+    new_config = replace_field(config, line).encode("utf-8")
+    config_warnings(new_config.decode("utf-8"))
     if dry_run:
-        return dict(result("install", root), status="dry_run", source_sha256=digest(source))
+        return dict(result("install", root), status="dry_run", **info)
     with locked(root):
         if snapshot(root) != before:
             raise PromptError("操作期间文件发生变化，未写入")
         saved = backup(root, before)
-        line = managed_line(root)
-        new_config = replace_field(config, line).encode("utf-8")
         new_state = dict(state) if state else {
-            "schema_version": 1, "profile": PROFILE, "original_field": previous,
+            "profile": PROFILE, "original_field": previous,
             "config_before_existed": raw_config is not None,
             "config_before_sha256": digest(raw_config or b""),
             "clean_config_sha256": digest(new_config),
@@ -345,12 +403,12 @@ def install(root: Path, dry_run: bool = False) -> Dict[str, Any]:
             "managed_line": line,
             "installed_at": datetime.now(timezone.utc).isoformat(),
         }
-        new_state["prompt_sha256"] = digest(source)
+        new_state.update(schema_version=2, prompt_version=info["version"], prompt_sha256=info["source_sha256"])
         after = {PROFILE: source, "config.toml": new_config,
                  STATE: (json.dumps(new_state, ensure_ascii=False, indent=2) + "\n").encode("utf-8")}
         apply_transaction(root, before, after)
     return dict(result("install", root), status="updated" if state else "installed",
-                source_sha256=digest(source), backup=str(root / BACKUPS / saved))
+                backup=str(root / BACKUPS / saved), **info)
 
 
 def uninstall(root: Path, dry_run: bool = False) -> Dict[str, Any]:
@@ -389,11 +447,12 @@ def uninstall(root: Path, dry_run: bool = False) -> Dict[str, Any]:
 
 def doctor(root: Path) -> Dict[str, Any]:
     directory(root, absent_ok=True)
-    source = source_bytes()
     state = read_state(root)
+    info, source = select_profile(state)
     status = result("doctor", root)
-    status.update(source_sha256=digest(source), source=str(SOURCE), python=sys.version.split()[0],
-                  verification="configuration-only")
+    config = read_regular(root / "config.toml") or b""
+    status.update(source=str(PROMPTS / "ai-pojia.md"), python=sys.version.split()[0],
+                  verification="configuration-only", warnings=config_warnings(config.decode("utf-8")), **info)
     if not state:
         if read_regular(root / PROFILE) is not None:
             raise PromptError("存在未受管的同名提示词")
@@ -404,7 +463,8 @@ def doctor(root: Path) -> Dict[str, Any]:
     except PromptError as error:
         status.update(status="modified", configured=False, error=str(error))
         return status
-    status.update(status="installed", configured=True, update_available=state["prompt_sha256"] != digest(source))
+    status.update(status="installed", configured=True, installed_sha256=state["prompt_sha256"],
+                  update_available=state["prompt_sha256"] != digest(source))
     return status
 
 
@@ -414,11 +474,13 @@ def parser() -> argparse.ArgumentParser:
     cli.add_argument("--codex-dir", default=default)
     cli.add_argument("--json", action="store_true")
     children = cli.add_subparsers(dest="command", required=True)
-    for command in ("install", "uninstall", "doctor"):
+    for command in ("install", "uninstall", "doctor", "list"):
         child = children.add_parser(command)
         child.add_argument("--codex-dir", default=argparse.SUPPRESS)
         child.add_argument("--json", action="store_true", default=argparse.SUPPRESS)
-        if command != "doctor":
+        if command == "install":
+            child.add_argument("--version")
+        if command in ("install", "uninstall"):
             child.add_argument("--dry-run", action="store_true")
     return cli
 
@@ -427,8 +489,11 @@ def main(argv: Optional[list] = None) -> int:
     args = parser().parse_args(argv)
     root = Path(args.codex_dir).expanduser().absolute()
     try:
-        if args.command == "install":
-            output = install(root, args.dry_run)
+        if args.command == "list":
+            manifest, _ = load_profiles()
+            output = dict(manifest, status="listed")
+        elif args.command == "install":
+            output = install(root, args.dry_run, args.version)
         elif args.command == "uninstall":
             output = uninstall(root, args.dry_run)
         else:
@@ -438,10 +503,18 @@ def main(argv: Optional[list] = None) -> int:
         output = dict(result(args.command, root), status="error", error=str(error))
         code = 1
     if args.json:
-        print(json.dumps(output, ensure_ascii=False, sort_keys=True))
+        print(json.dumps(output, sort_keys=True))
+    elif output["status"] == "listed":
+        for item in output["releases"]:
+            print(item["id"], ", ".join(item["target_models"]))
     else:
+        sys.stdout.reconfigure(errors="backslashreplace")
         print("{}: {}".format(output["status"], output.get("error", "")))
         print("Profile: {}".format(output["profile"]))
+        if "version" in output:
+            print("Version: {}".format(output["version"]))
+        for warning in output.get("warnings", []):
+            print(warning)
         if output.get("update_available"):
             print("Update available: rerun the installer to refresh the instruction profile.")
         if "backup" in output:

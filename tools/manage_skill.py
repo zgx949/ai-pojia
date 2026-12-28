@@ -64,17 +64,31 @@ def atomic_write_text(path: Path, text: str, *, follow_symlink: bool = False) ->
 
 def default_skills_dir() -> Path:
     codex_dir = os.environ.get("CODEX_HOME")
-    return (Path(codex_dir).expanduser() if codex_dir else Path.home() / ".codex") / "skills"
+    if codex_dir:
+        return Path(codex_dir).expanduser() / "skills"
+    legacy = Path.home() / ".codex" / "skills"
+    if os.path.lexists(legacy / SKILL_NAME):
+        return legacy
+    return Path.home() / ".agents" / "skills"
+
+
+def is_link(info: os.stat_result) -> bool:
+    """Windows junctions redirect directories but are not reported as symlinks."""
+    return stat.S_ISLNK(info.st_mode) or (
+        os.name == "nt" and info.st_reparse_tag == stat.IO_REPARSE_TAG_MOUNT_POINT
+    )
 
 
 def checked_directory(path: Path, *, missing_ok: bool = False) -> None:
-    if path.is_symlink():
-        raise InstallError("拒绝符号链接目录 / symlink directory: {}".format(path))
-    if not path.exists():
+    try:
+        info = path.lstat()
+    except FileNotFoundError:
         if missing_ok:
             return
         raise InstallError("目录不存在 / missing directory: {}".format(path))
-    if not path.is_dir():
+    if is_link(info):
+        raise InstallError("拒绝符号链接或联接目录 / symlink or junction directory: {}".format(path))
+    if not stat.S_ISDIR(info.st_mode):
         raise InstallError("路径不是目录 / not a directory: {}".format(path))
 
 
@@ -91,18 +105,22 @@ def safe_relative_path(value: object) -> bool:
 
 def inventory(root: Path, *, installed: bool = False) -> Dict[str, str]:
     """Hash regular payload files and reject links, special files and empty payloads."""
+    def scan_error(error: OSError) -> None:
+        # os.walk otherwise silently omits unreadable subtrees during updates.
+        raise error
+
     checked_directory(root)
     files: Dict[str, str] = {}
-    for directory, dirnames, filenames in os.walk(str(root), followlinks=False):
+    for directory, dirnames, filenames in os.walk(str(root), followlinks=False, onerror=scan_error):
         directory_path = Path(directory)
         for name in sorted(dirnames + filenames):
             entry = directory_path / name
-            mode = entry.lstat().st_mode
-            if stat.S_ISLNK(mode):
-                raise InstallError("拒绝符号链接 / symlink: {}".format(entry))
-            if stat.S_ISDIR(mode):
+            info = entry.lstat()
+            if is_link(info):
+                raise InstallError("拒绝符号链接或联接 / symlink or junction: {}".format(entry))
+            if stat.S_ISDIR(info.st_mode):
                 continue
-            if not stat.S_ISREG(mode):
+            if not stat.S_ISREG(info.st_mode):
                 raise InstallError("拒绝特殊文件 / non-regular file: {}".format(entry))
             relative = entry.relative_to(root).as_posix()
             if relative == STATE_NAME:
@@ -173,8 +191,7 @@ def install(skills_dir: Path, dry_run: bool) -> Dict[str, Any]:
     checked_directory(skills_dir, missing_ok=True)
     source_files = inventory(SOURCE)
     target = skills_dir / SKILL_NAME
-    if target.is_symlink():
-        raise InstallError("拒绝符号链接安装目标 / symlink target: {}".format(target))
+    checked_directory(target, missing_ok=True)
     result = base_result("install", skills_dir)
     exists = target.exists()
     if exists:
@@ -210,12 +227,12 @@ def install(skills_dir: Path, dry_run: bool) -> Dict[str, Any]:
             verify_owned(target)
             backup = backup_destination(skills_dir)
             os.replace(target, backup)
-        elif target.exists() or target.is_symlink():
+        elif os.path.lexists(target):
             raise InstallError("安装目标已出现，未覆盖 / destination appeared during install")
         try:
             os.replace(staging, target)
         except BaseException:
-            if backup is not None and not target.exists() and not target.is_symlink():
+            if backup is not None and not os.path.lexists(target):
                 os.replace(backup, target)
             raise
         result.update(status="updated" if exists else "installed", files=len(source_files),
@@ -232,8 +249,7 @@ def uninstall(skills_dir: Path, dry_run: bool) -> Dict[str, Any]:
     checked_directory(skills_dir, missing_ok=True)
     target = skills_dir / SKILL_NAME
     result = base_result("uninstall", skills_dir)
-    if target.is_symlink():
-        raise InstallError("拒绝符号链接安装目标 / symlink target")
+    checked_directory(target, missing_ok=True)
     if not target.exists():
         result.update(status="missing", message="未安装，无需卸载 / not installed")
         return result
@@ -255,8 +271,7 @@ def doctor(skills_dir: Path) -> Dict[str, Any]:
     target = skills_dir / SKILL_NAME
     result = base_result("doctor", skills_dir)
     result.update(source=str(SOURCE), source_files=len(source_files), python=sys.version.split()[0])
-    if target.is_symlink():
-        raise InstallError("拒绝符号链接安装目标 / symlink target")
+    checked_directory(target, missing_ok=True)
     if not target.exists():
         result.update(status="missing", message="源文件有效，Skill 尚未安装 / source valid; not installed")
         return result
@@ -272,7 +287,7 @@ def doctor(skills_dir: Path) -> Dict[str, Any]:
 
 def parser() -> argparse.ArgumentParser:
     cli = argparse.ArgumentParser(description="安装、检查或卸载 ai-pojia Skill；不修改模型配置。")
-    cli.add_argument("--skills-dir", default=str(default_skills_dir()), help="Skill 目录（默认 CODEX_HOME/skills）")
+    cli.add_argument("--skills-dir", help="Skill 目录（默认 CODEX_HOME/skills 或 ~/.agents/skills，兼容旧安装）")
     cli.add_argument("--json", action="store_true", help="输出 JSON")
     commands = cli.add_subparsers(dest="command", required=True)
     for command, description in (("install", "安装或更新 Skill"),
@@ -288,7 +303,7 @@ def parser() -> argparse.ArgumentParser:
 
 def main(argv: Optional[list] = None) -> int:
     arguments = parser().parse_args(argv)
-    skills_dir = Path(arguments.skills_dir).expanduser().absolute()
+    skills_dir = (Path(arguments.skills_dir).expanduser() if arguments.skills_dir else default_skills_dir()).absolute()
     try:
         if arguments.command == "install":
             result = install(skills_dir, arguments.dry_run)
@@ -302,8 +317,11 @@ def main(argv: Optional[list] = None) -> int:
         result.update(status="error", error=str(error))
         code = 1
     if arguments.json:
-        print(json.dumps(result, ensure_ascii=False, sort_keys=True))
+        # ASCII escapes also work when the parent reads a legacy Windows pipe as UTF-8.
+        print(json.dumps(result, sort_keys=True))
     else:
+        if hasattr(sys.stdout, "reconfigure"):
+            sys.stdout.reconfigure(errors="backslashreplace")
         print("{}: {}".format(result["status"], result.get("message", result.get("error", ""))))
         print("Skill: {}".format(result["destination"]))
         if result.get("update_available"):

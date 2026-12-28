@@ -1,0 +1,37 @@
+name: 故障报告
+description: 反馈安装、升级、检查、卸载或 Skill 使用中的问题。
+title: "[故障] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Issue 对所有人可见。请隐藏用户名、本机路径、密钥和服务地址，勿上传配置、备份或完整日志。
+        涉及凭据泄露、越界写入等安全问题，请先阅读[安全报告指南](https://github.com/zgx949/ai-pojia/security/policy)。
+  - type: input
+    id: environment
+    attributes:
+      label: 版本与环境
+      description: 请写明 ai-pojia 版本或提交、系统和 Python 版本。涉及客户端时也请注明 Codex 版本。
+      placeholder: "ai-pojia 版本号 / Windows 11 / Python 3.12"
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 如何复现
+      description: 请列出操作顺序和命令。升级时请注明原版本，使用自定义目录时可用 <目录> 代替真实路径。
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: 预期与实际结果
+      description: 哪一步出现了偏差？请附上脱敏后的关键报错。
+    validations:
+      required: true
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: 本地检查结果
+      description: 在仓库根目录运行 python3 install.py --doctor，沿用安装时的 --codex-dir 参数（如有）。只摘录提示词和 Skill 的状态。
+      render: text
