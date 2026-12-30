@@ -1,8 +1,8 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "ai-pojia",
-  "version": "0.5.0",
-  "description": "桌面管理 Codex 指令与 Skill，内置上游版本快照、配置诊断和一键恢复。",
+  "version": "0.6.1",
+  "description": "选择客户端和提示词模板，一键开启与恢复；保留完整 GPT 模板和应用更新检测。",
   "author": {
     "name": "左手",
     "url": "https://github.com/zgx949"

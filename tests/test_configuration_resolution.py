@@ -65,7 +65,7 @@ class ConfigurationResolutionTest(unittest.TestCase):
         self.assertEqual(self.cli("--verify").returncode, 0)
 
     def test_profile_inheritance_same_path_and_unknown_profile(self):
-        self.config("profile = 'work'\n[profiles.work]\nmodel = 'gpt-5.6-sol'\n")
+        self.config("profile = 'work'\n[profiles.work]\nmodel = 'gpt-6.3-astra'\n")
         report = self.service.enable(BASE_VERSION)["prompt"]
         self.assertTrue(report["effective_reference_matches"])
         self.assertTrue(report["model_match"])

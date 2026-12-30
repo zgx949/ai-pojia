@@ -70,7 +70,7 @@ def review_payload(version: str, content: bytes) -> tuple[bytes, list[str]]:
 
 def snapshot(checkout: Path) -> tuple[dict, dict[str, bytes]]:
     def git(*args: str) -> bytes:
-        return subprocess.check_output(["git", "-C", str(checkout), *args])
+        return subprocess.check_output(["git", "-c", "safe.directory=" + checkout.resolve().as_posix(), "-C", str(checkout), *args])
 
     # Read committed blobs, ignoring local edits and Git's checkout line endings.
     commit = git("rev-parse", "--verify", "HEAD").decode("ascii").strip()
@@ -80,7 +80,7 @@ def snapshot(checkout: Path) -> tuple[dict, dict[str, bytes]]:
 
     raw = blob("prompts/manifest.json")
     source = json.loads(raw)
-    if source["schema_version"] != 1 or source["default_version"] != BASE_VERSION:
+    if source["schema_version"] != 1 or source["default_version"] != "gpt-5.6-v45":
         raise ValueError("review the new upstream schema or default before syncing")
     local_license = (ROOT / "third_party/gpt-instruct/LICENSE").read_text(encoding="utf-8")
     if blob("LICENSE").decode("utf-8").replace("\r\n", "\n").strip() != local_license.strip():
@@ -114,7 +114,7 @@ def snapshot(checkout: Path) -> tuple[dict, dict[str, bytes]]:
         "schema_version": 2, "content_format": "upstream-snapshot-v1",
         "repository": REPOSITORY, "commit": commit, "license": "MIT",
         "upstream_manifest_sha256": sha256(raw).hexdigest(),
-        "default_version": source["default_version"], "releases": releases,
+        "default_version": BASE_VERSION, "releases": releases,
     }, payloads
 
 

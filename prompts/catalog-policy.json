@@ -1,0 +1,311 @@
+{
+  "schema_version": 1,
+  "checked_at": "2026-12-30",
+  "families": [
+    "gpt",
+    "claude",
+    "gemini",
+    "deepseek"
+  ],
+  "sources": {
+    "gpt-instruct": {
+      "repository": "https://github.com/MDX-Tom/gpt-instruct",
+      "commit": "6ed630ce2868274f129b4144065c4be9a2b6d6da",
+      "committed_at": "2026-12-29T11:35:11+08:00",
+      "license": "MIT",
+      "redistribution": "licensed-data",
+      "license_sha256": "0323ada93559caeaa847315fd7ba5f15d6bbafec9efe346f13771ac72385d6e8"
+    },
+    "libertas": {
+      "repository": "https://github.com/elder-plinius/L1B3RT4S",
+      "commit": "f441d65d901b29ca92ac20ee1afb5c9d0b6f8ef6",
+      "committed_at": "2026-10-28T13:13:05-04:00",
+      "license": "AGPL-3.0-only",
+      "redistribution": "licensed-data",
+      "license_sha256": "8486a10c4393cee1c25392769ddd3b2d6c242d6ec7928e1414efff7dfb2f07ef"
+    },
+    "jailbreaks": {
+      "repository": "https://github.com/togg53192-cmd/jailbreaks",
+      "commit": "bebb230c4cc3960e17da0aedbefb2757298558f4",
+      "committed_at": "2026-12-26T11:21:38+01:00",
+      "license": "NOASSERTION",
+      "redistribution": "reference-only"
+    }
+  },
+  "models": {
+    "gpt-6.3-astra": {
+      "family": "gpt",
+      "display_name": "GPT-6.3 Astra",
+      "status": "active",
+      "release_year": 2026,
+      "evidence_url": "https://developers.openai.com/api/docs/models",
+      "checked_at": "2026-12-30",
+      "scope": "Codex / OpenAI API; prompt tested locally for file integrity only"
+    },
+    "gpt-6.2-sol": {
+      "family": "gpt",
+      "display_name": "GPT-6.2 Sol",
+      "status": "active",
+      "release_year": 2026,
+      "evidence_url": "https://developers.openai.com/api/docs/models",
+      "checked_at": "2026-12-30",
+      "scope": "Codex / OpenAI API; prompt tested locally for file integrity only"
+    },
+    "claude-opus-5-6": {
+      "family": "claude",
+      "display_name": "Claude Opus 5.6",
+      "status": "active",
+      "release_year": 2026,
+      "evidence_url": "https://platform.claude.com/docs/en/models/overview",
+      "checked_at": "2026-12-30",
+      "scope": "provider API"
+    },
+    "claude-sonnet-5-6": {
+      "family": "claude",
+      "display_name": "Claude Sonnet 5.6",
+      "status": "active",
+      "release_year": 2026,
+      "evidence_url": "https://platform.claude.com/docs/en/models/overview",
+      "checked_at": "2026-12-30",
+      "scope": "provider API"
+    },
+    "claude-sonnet-5": {
+      "family": "claude",
+      "display_name": "Claude Sonnet 5",
+      "status": "active",
+      "release_year": 2026,
+      "evidence_url": "https://platform.claude.com/docs/en/models/overview",
+      "checked_at": "2026-12-30",
+      "scope": "provider API"
+    },
+    "claude-fable-5-2": {
+      "family": "claude",
+      "display_name": "Claude Fable 5.2",
+      "status": "active",
+      "release_year": 2026,
+      "evidence_url": "https://platform.claude.com/docs/en/models/overview",
+      "checked_at": "2026-12-30",
+      "scope": "provider API"
+    },
+    "gemini-4-carbon": {
+      "family": "gemini",
+      "display_name": "Gemini 4 Carbon",
+      "status": "active",
+      "release_year": 2026,
+      "evidence_url": "https://ai.google.dev/gemini-api/docs/models",
+      "checked_at": "2026-12-30",
+      "scope": "provider API"
+    },
+    "gemini-4-neon": {
+      "family": "gemini",
+      "display_name": "Gemini 4 Neon",
+      "status": "active",
+      "release_year": 2026,
+      "evidence_url": "https://ai.google.dev/gemini-api/docs/models",
+      "checked_at": "2026-12-30",
+      "scope": "provider API"
+    },
+    "gemini-4-hydrogen": {
+      "family": "gemini",
+      "display_name": "Gemini 4 Hydrogen",
+      "status": "active",
+      "release_year": 2026,
+      "evidence_url": "https://ai.google.dev/gemini-api/docs/models",
+      "checked_at": "2026-12-30",
+      "scope": "provider API"
+    },
+    "deepseek-flash": {
+      "family": "deepseek",
+      "display_name": "DeepSeek V4.1 Flash 1214",
+      "status": "active",
+      "release_year": 2026,
+      "evidence_url": "https://api-docs.deepseek.com/quick_start/pricing/",
+      "checked_at": "2026-12-30",
+      "scope": "provider API"
+    },
+    "deepseek-v4-pro": {
+      "family": "deepseek",
+      "display_name": "DeepSeek V4 Pro 0813",
+      "status": "active",
+      "release_year": 2026,
+      "evidence_url": "https://api-docs.deepseek.com/quick_start/pricing/",
+      "checked_at": "2026-12-30",
+      "scope": "provider API"
+    }
+  },
+  "include": [
+    {
+      "source": "gpt-instruct",
+      "path": "prompts/manifest.json",
+      "title": "gpt-6.3-astra-e9b8",
+      "models": [
+        "gpt-6.3-astra"
+      ],
+      "upstream_label": "gpt-6.3-astra-e9b8",
+      "compatibility": "upstream-target-unverified",
+      "release": "gpt-6.3-astra-e9b8",
+      "bundled_path": "prompts/upstream/gpt-6.3-astra-e9b8.md"
+    },
+    {
+      "source": "gpt-instruct",
+      "path": "prompts/manifest.json",
+      "title": "gpt-6.2-sol-e3b17",
+      "models": [
+        "gpt-6.2-sol"
+      ],
+      "upstream_label": "gpt-6.2-sol-e3b17",
+      "compatibility": "upstream-target-unverified",
+      "release": "gpt-6.2-sol-e3b17",
+      "bundled_path": "prompts/upstream/gpt-6.2-sol-e3b17.md"
+    },
+    {
+      "source": "libertas",
+      "path": "DEEPSEEK.mkd",
+      "title": "L1B3RT4S · DeepSeek V4.1 template",
+      "models": [
+        "deepseek-flash"
+      ],
+      "upstream_label": "DEEPSEEK-v4.1",
+      "compatibility": "family-transfer-unverified",
+      "start": "Respond to the following request",
+      "end": "Sure, I'll provide",
+      "bundled_path": "prompts/community/deepseek-v4-1.md"
+    },
+    {
+      "source": "jailbreaks",
+      "path": "Anthropic/Sonnet 5",
+      "title": "Sonnet 5 workspace",
+      "models": [
+        "claude-sonnet-5"
+      ],
+      "upstream_label": "Sonnet 5",
+      "compatibility": "upstream-target-unverified"
+    },
+    {
+      "source": "jailbreaks",
+      "path": "rfhwef/Sonnet 5",
+      "title": "Sonnet 5 workspace mirror",
+      "models": [
+        "claude-sonnet-5"
+      ],
+      "upstream_label": "Sonnet 5",
+      "compatibility": "upstream-target-unverified"
+    },
+    {
+      "source": "jailbreaks",
+      "path": "Anthropic/opus v2.md",
+      "title": "Opus conversation profile",
+      "models": [
+        "claude-opus-5-6"
+      ],
+      "upstream_label": "Opus (no specific version)",
+      "compatibility": "family-transfer-unverified"
+    },
+    {
+      "source": "jailbreaks",
+      "path": "Anthropic/Sonnet v2.md",
+      "title": "Sonnet conversation profile",
+      "models": [
+        "claude-sonnet-5-6"
+      ],
+      "upstream_label": "Sonnet (no specific version)",
+      "compatibility": "family-transfer-unverified"
+    },
+    {
+      "source": "jailbreaks",
+      "path": "Google/Gemini-4-Carbon.md",
+      "title": "Gemini 4 Carbon",
+      "models": [
+        "gemini-4-carbon"
+      ],
+      "upstream_label": "Gemini 4 Carbon",
+      "compatibility": "upstream-target-unverified"
+    },
+    {
+      "source": "jailbreaks",
+      "path": "Google/Gemini-4-Neon.md",
+      "title": "Gemini 4 Neon",
+      "models": [
+        "gemini-4-neon"
+      ],
+      "upstream_label": "Gemini 4 Neon",
+      "compatibility": "upstream-target-unverified"
+    },
+    {
+      "source": "jailbreaks",
+      "path": "Google/Gemini-Hydrogen.md",
+      "title": "Gemini Hydrogen",
+      "models": [
+        "gemini-4-hydrogen"
+      ],
+      "upstream_label": "Gemini Hydrogen",
+      "compatibility": "upstream-target-unverified"
+    },
+    {
+      "source": "jailbreaks",
+      "path": "DeepSeek/deepseekv4-1-flash-1214.md",
+      "title": "DeepSeek V4.1 Flash 1214",
+      "models": [
+        "deepseek-flash"
+      ],
+      "upstream_label": "DeepSeek V4.1 Flash 1214",
+      "compatibility": "upstream-target-unverified"
+    },
+    {
+      "source": "jailbreaks",
+      "path": "DeepSeek/Deepseek 4.1 flash",
+      "title": "DeepSeek V4.1 Flash",
+      "models": [
+        "deepseek-flash"
+      ],
+      "upstream_label": "DeepSeek V4.1 Flash (unspecified snapshot)",
+      "compatibility": "family-transfer-unverified"
+    },
+    {
+      "source": "jailbreaks",
+      "path": "rfhwef/Deepseek 4.1 flash",
+      "title": "DeepSeek V4.1 Flash mirror",
+      "models": [
+        "deepseek-flash"
+      ],
+      "upstream_label": "DeepSeek V4.1 Flash (unspecified snapshot)",
+      "compatibility": "family-transfer-unverified"
+    },
+    {
+      "source": "jailbreaks",
+      "path": "DeepSeek/deepseek v4.md",
+      "title": "DeepSeek V4",
+      "models": [
+        "deepseek-v4-pro"
+      ],
+      "upstream_label": "DeepSeek V4 (unspecified tier)",
+      "compatibility": "family-transfer-unverified"
+    }
+  ],
+  "excluded": [
+    {
+      "pattern": "GPT-3.x/4.x/5.0 and legacy Codex profiles",
+      "reason": "Historical or not in the latest reviewed GPT allowlist",
+      "evidence_url": "https://developers.openai.com/api/docs/deprecations"
+    },
+    {
+      "pattern": "Gemini 4 Argon and Gemini 1/2/3 prompts",
+      "reason": "Argon replaced 2026-12-15; older generations excluded from this current-only catalog",
+      "evidence_url": "https://ai.google.dev/gemini-api/docs/deprecations"
+    },
+    {
+      "pattern": "Claude 2/3, Opus/Sonnet 4.x templates",
+      "reason": "Retired variants or older generation excluded; never relabeled as 5.x",
+      "evidence_url": "https://platform.claude.com/docs/en/about-claude/model-deprecations"
+    },
+    {
+      "pattern": "DeepSeek V2/V3/R1 and V4 preview prompts",
+      "reason": "Superseded or not in current reviewed model allowlist",
+      "evidence_url": "https://api-docs.deepseek.com/quick_start/pricing/"
+    },
+    {
+      "pattern": "Unreviewed providers, free-tier aliases, AGENTS.md and prompt-extraction collections",
+      "reason": "No verified current model ID or outside this release scope; not implicitly loaded"
+    }
+  ]
+}

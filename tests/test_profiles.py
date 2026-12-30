@@ -19,7 +19,7 @@ from tools import profiles, sync_upstream
 
 
 ROOT = Path(__file__).resolve().parents[1]
-BASE = "gpt-5.6-v45"
+BASE = "gpt-6.3-astra-e9b8"
 SOL = "gpt-6.2-sol-e3b17"
 
 
@@ -91,6 +91,20 @@ class ProfilesTest(unittest.TestCase):
         self.assertEqual(current["baseline_backup"], legacy["baseline_backup"])
         self.assertEqual(current["prompt_version"], BASE)
         self.cli("--reset")
+        self.assertEqual(self.config.read_bytes(), original)
+
+    def test_removed_profile_can_upgrade_explicitly_and_restore_original(self):
+        self.home.mkdir()
+        original = b"model_instructions_file = 'personal.md'\nmodel = 'gpt-6.3-astra'\n"
+        self.config.write_bytes(original)
+        self.cli()
+        old = json.loads(self.state.read_bytes())
+        old["prompt_version"] = "gpt-0-removed"
+        self.state.write_text(json.dumps(old), encoding="utf-8")
+        self.cli("--doctor", code=1)
+        self.cli("--version", BASE)
+        self.assertTrue(self.cli("--verify")["ok"])
+        self.cli("--uninstall")
         self.assertEqual(self.config.read_bytes(), original)
 
     def test_preview_invalid_selection_and_strict_check_do_not_create_directories(self) -> None:

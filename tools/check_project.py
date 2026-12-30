@@ -16,9 +16,11 @@ def main() -> None:
     sys.path.insert(0, str(ROOT))
     from tools.package_release import FILES, release_files
     from tools.profiles import load_profiles
+    from tools.catalog import load_catalog
 
     release_files(ROOT)
     manifest, profiles = load_profiles()
+    catalog = load_catalog(ROOT)
     version = json.loads((ROOT / "plugin.json").read_bytes())["version"]
     if not re.fullmatch(r"\d+\.\d+\.\d+(?:-[a-z0-9.-]+)?", version):
         raise ValueError("Invalid application version")
@@ -52,6 +54,7 @@ def main() -> None:
                 raise ValueError(f"Unpinned action: {reference}")
     print(f"PASS: {len(FILES)} release files, {len(profiles)} profiles, version {version}")
     print(f"Pinned upstream: {manifest['commit']}")
+    print(f"Catalog: {len(catalog['entries'])} unique prompts, {len(catalog['sources'])} pinned sources")
 
 
 if __name__ == "__main__":

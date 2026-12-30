@@ -43,6 +43,22 @@ jobs:
           checkout = str(Path(os.environ["RUNNER_TEMP"]) / "upstream")
           subprocess.run(["git", "-C", checkout, "checkout", "--detach", pinned], check=True)
           subprocess.run(["python", "-B", "tools/sync_upstream.py", checkout], check=True)
+      - name: Verify all three pinned catalogs without executing upstream code
+        shell: python
+        run: |
+          import json
+          import os
+          from pathlib import Path
+          import subprocess
+          policy = json.loads(Path("prompts/catalog-policy.json").read_bytes())
+          arguments = ["python", "-B", "tools/sync_catalog.py", "--check"]
+          for name, source in policy["sources"].items():
+              path = Path(os.environ["RUNNER_TEMP"]) / ("catalog-" + name)
+              subprocess.run(["git", "clone", "--filter=blob:none", "--no-checkout", source["repository"] + ".git", str(path)], check=True)
+              subprocess.run(["git", "-C", str(path), "fetch", "origin", source["commit"]], check=True)
+              subprocess.run(["git", "-C", str(path), "-c", "core.bare=false", "reset", "--soft", source["commit"]], check=True)
+              arguments.extend(["--" + name, str(path)])
+          subprocess.run(arguments, check=True)
       - name: Report available updates
         shell: python
         run: |

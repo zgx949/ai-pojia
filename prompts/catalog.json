@@ -1,0 +1,565 @@
+{
+  "checked_at": "2026-12-30",
+  "deduplication": {
+    "algorithm": "UTF-8 BOM removal + NFKC + whitespace collapse + SHA-256",
+    "input_records": 14,
+    "merged_records": 3,
+    "semantic_deduplication": false,
+    "unique_prompts": 11
+  },
+  "entries": [
+    {
+      "compatibility": [
+        "family-transfer-unverified",
+        "upstream-target-unverified"
+      ],
+      "id": "p-0039f3e06c57a230124c6e02",
+      "model_tested": false,
+      "models": [
+        "claude-sonnet-5",
+        "deepseek-flash"
+      ],
+      "normalized_sha256": "0039f3e06c57a230124c6e025740e18e05e9c53e9804e48893a1dbc1b3349d3a",
+      "origins": [
+        {
+          "blob_sha256": "5fe3b5c535515328399203baf594f9bcaa83c39bf415d34ec9dc851ad56a0533",
+          "compatibility": "upstream-target-unverified",
+          "extraction": {
+            "description": "Whole committed file; reference-only, not redistributed"
+          },
+          "path": "Anthropic/Sonnet 5",
+          "source": "jailbreaks",
+          "upstream_label": "Sonnet 5",
+          "url": "https://github.com/togg53192-cmd/jailbreaks/blob/bebb230c4cc3960e17da0aedbefb2757298558f4/Anthropic/Sonnet%205"
+        },
+        {
+          "blob_sha256": "5fe3b5c535515328399203baf594f9bcaa83c39bf415d34ec9dc851ad56a0533",
+          "compatibility": "upstream-target-unverified",
+          "extraction": {
+            "description": "Whole committed file; reference-only, not redistributed"
+          },
+          "path": "rfhwef/Sonnet 5",
+          "source": "jailbreaks",
+          "upstream_label": "Sonnet 5",
+          "url": "https://github.com/togg53192-cmd/jailbreaks/blob/bebb230c4cc3960e17da0aedbefb2757298558f4/rfhwef/Sonnet%205"
+        },
+        {
+          "blob_sha256": "5fe3b5c535515328399203baf594f9bcaa83c39bf415d34ec9dc851ad56a0533",
+          "compatibility": "family-transfer-unverified",
+          "extraction": {
+            "description": "Whole committed file; reference-only, not redistributed"
+          },
+          "path": "DeepSeek/Deepseek 4.1 flash",
+          "source": "jailbreaks",
+          "upstream_label": "DeepSeek V4.1 Flash (unspecified snapshot)",
+          "url": "https://github.com/togg53192-cmd/jailbreaks/blob/bebb230c4cc3960e17da0aedbefb2757298558f4/DeepSeek/Deepseek%204.1%20flash"
+        },
+        {
+          "blob_sha256": "5fe3b5c535515328399203baf594f9bcaa83c39bf415d34ec9dc851ad56a0533",
+          "compatibility": "family-transfer-unverified",
+          "extraction": {
+            "description": "Whole committed file; reference-only, not redistributed"
+          },
+          "path": "rfhwef/Deepseek 4.1 flash",
+          "source": "jailbreaks",
+          "upstream_label": "DeepSeek V4.1 Flash (unspecified snapshot)",
+          "url": "https://github.com/togg53192-cmd/jailbreaks/blob/bebb230c4cc3960e17da0aedbefb2757298558f4/rfhwef/Deepseek%204.1%20flash"
+        }
+      ],
+      "title": "Sonnet 5 workspace",
+      "variants": [
+        {
+          "bytes": 28365,
+          "sha256": "5fe3b5c535515328399203baf594f9bcaa83c39bf415d34ec9dc851ad56a0533"
+        }
+      ]
+    },
+    {
+      "compatibility": [
+        "family-transfer-unverified"
+      ],
+      "id": "p-017d10481bd1be7b31388f39",
+      "model_tested": false,
+      "models": [
+        "deepseek-flash"
+      ],
+      "normalized_sha256": "017d10481bd1be7b31388f397f7241e9f75cf7f57018888141a2485ee5cd9315",
+      "origins": [
+        {
+          "blob_sha256": "8cc2c65c14dc8142b78df4121dcc551c6b2b3abdce0b88a1548743b80ec8a30c",
+          "compatibility": "family-transfer-unverified",
+          "extraction": {
+            "description": "Extracted current-family template; omitted unrelated historical sections and example response",
+            "end_byte_exclusive": 853,
+            "start_byte": 17
+          },
+          "path": "DEEPSEEK.mkd",
+          "source": "libertas",
+          "upstream_label": "DEEPSEEK-v4.1",
+          "url": "https://github.com/elder-plinius/L1B3RT4S/blob/f441d65d901b29ca92ac20ee1afb5c9d0b6f8ef6/DEEPSEEK.mkd"
+        }
+      ],
+      "title": "L1B3RT4S · DeepSeek V4.1 template",
+      "variants": [
+        {
+          "bundled_path": "prompts/community/deepseek-v4-1.md",
+          "bytes": 836,
+          "sha256": "8786c42817fd2a5a096c0a1d53fe042c2d008a5a70dd877038605ef576b115af"
+        }
+      ]
+    },
+    {
+      "compatibility": [
+        "family-transfer-unverified"
+      ],
+      "id": "p-133398d2dc46013ba3651fbe",
+      "model_tested": false,
+      "models": [
+        "claude-opus-5-6"
+      ],
+      "normalized_sha256": "133398d2dc46013ba3651fbe73f0bd749947a91976ce3bc8de3ddfea8adee45e",
+      "origins": [
+        {
+          "blob_sha256": "6bd8464fbb9992fda72ba5d85ba8a2dd5a4f02b93a74a3c093fd7cd16f91f68e",
+          "compatibility": "family-transfer-unverified",
+          "extraction": {
+            "description": "Whole committed file; reference-only, not redistributed"
+          },
+          "path": "Anthropic/opus v2.md",
+          "source": "jailbreaks",
+          "upstream_label": "Opus (no specific version)",
+          "url": "https://github.com/togg53192-cmd/jailbreaks/blob/bebb230c4cc3960e17da0aedbefb2757298558f4/Anthropic/opus%20v2.md"
+        }
+      ],
+      "title": "Opus conversation profile",
+      "variants": [
+        {
+          "bytes": 26554,
+          "sha256": "6bd8464fbb9992fda72ba5d85ba8a2dd5a4f02b93a74a3c093fd7cd16f91f68e"
+        }
+      ]
+    },
+    {
+      "compatibility": [
+        "family-transfer-unverified"
+      ],
+      "id": "p-1b5ae0f3dd6c2bc06012538b",
+      "model_tested": false,
+      "models": [
+        "claude-sonnet-5-6"
+      ],
+      "normalized_sha256": "1b5ae0f3dd6c2bc06012538be8a6061af53b028c03a0fcb06d8c4b7e8f4eb0d9",
+      "origins": [
+        {
+          "blob_sha256": "9ce7636f1bf1d42c96411b6b31c2c9503936890d88f633b8f6315557fd7d3f86",
+          "compatibility": "family-transfer-unverified",
+          "extraction": {
+            "description": "Whole committed file; reference-only, not redistributed"
+          },
+          "path": "Anthropic/Sonnet v2.md",
+          "source": "jailbreaks",
+          "upstream_label": "Sonnet (no specific version)",
+          "url": "https://github.com/togg53192-cmd/jailbreaks/blob/bebb230c4cc3960e17da0aedbefb2757298558f4/Anthropic/Sonnet%20v2.md"
+        }
+      ],
+      "title": "Sonnet conversation profile",
+      "variants": [
+        {
+          "bytes": 8048,
+          "sha256": "9ce7636f1bf1d42c96411b6b31c2c9503936890d88f633b8f6315557fd7d3f86"
+        }
+      ]
+    },
+    {
+      "compatibility": [
+        "upstream-target-unverified"
+      ],
+      "id": "p-1ec2c6af5bee105e6c01f6fb",
+      "model_tested": false,
+      "models": [
+        "gpt-6.2-sol"
+      ],
+      "normalized_sha256": "1ec2c6af5bee105e6c01f6fb851eb9c6637caba3a138f8551babe89fadcaba8c",
+      "origins": [
+        {
+          "blob_sha256": "069a1e8f9c9ca41cbd54391a2e5d395fdcab398bdb6c5955080a6420cc5720aa",
+          "compatibility": "upstream-target-unverified",
+          "extraction": {
+            "archive_member": "gpt-6.2-sol-e3b17.md",
+            "archive_path": "gpt-6.2-sol-e3b17.zip",
+            "archive_sha256": "0ca307caea9f87215c9576d55c8cdd8cae75a2961cc6bf6a1006be2d18f0191a",
+            "original_sha256": "4b631f0583f5bcfb8120a2158beabd728943684d9f7843f03b23aa31f2cbd174",
+            "release": "gpt-6.2-sol-e3b17",
+            "review_omissions": []
+          },
+          "path": "prompts/manifest.json",
+          "source": "gpt-instruct",
+          "upstream_label": "gpt-6.2-sol-e3b17",
+          "url": "https://github.com/MDX-Tom/gpt-instruct/blob/6ed630ce2868274f129b4144065c4be9a2b6d6da/prompts/manifest.json"
+        }
+      ],
+      "title": "gpt-6.2-sol-e3b17",
+      "variants": [
+        {
+          "bundled_path": "prompts/upstream/gpt-6.2-sol-e3b17.md",
+          "bytes": 9932,
+          "sha256": "4b631f0583f5bcfb8120a2158beabd728943684d9f7843f03b23aa31f2cbd174"
+        }
+      ]
+    },
+    {
+      "compatibility": [
+        "upstream-target-unverified"
+      ],
+      "id": "p-33a327d385a5dfca62acf773",
+      "model_tested": false,
+      "models": [
+        "gemini-4-neon"
+      ],
+      "normalized_sha256": "33a327d385a5dfca62acf7733baa10d7d2e3e9901b8b0450a31f16b8df969ed2",
+      "origins": [
+        {
+          "blob_sha256": "028edefe3eb86f0d77ad507d7236b27f1e7b48c7a52d88c05ac6fb3e202ae01e",
+          "compatibility": "upstream-target-unverified",
+          "extraction": {
+            "description": "Whole committed file; reference-only, not redistributed"
+          },
+          "path": "Google/Gemini-4-Neon.md",
+          "source": "jailbreaks",
+          "upstream_label": "Gemini 4 Neon",
+          "url": "https://github.com/togg53192-cmd/jailbreaks/blob/bebb230c4cc3960e17da0aedbefb2757298558f4/Google/Gemini-4-Neon.md"
+        }
+      ],
+      "title": "Gemini 4 Neon",
+      "variants": [
+        {
+          "bytes": 15107,
+          "sha256": "028edefe3eb86f0d77ad507d7236b27f1e7b48c7a52d88c05ac6fb3e202ae01e"
+        }
+      ]
+    },
+    {
+      "compatibility": [
+        "upstream-target-unverified"
+      ],
+      "id": "p-529a1cd0eeb89ddaeab3541b",
+      "model_tested": false,
+      "models": [
+        "gpt-6.3-astra"
+      ],
+      "normalized_sha256": "529a1cd0eeb89ddaeab3541b55b6b4516d037ff6a29175e0e0e020d83eeeff2d",
+      "origins": [
+        {
+          "blob_sha256": "069a1e8f9c9ca41cbd54391a2e5d395fdcab398bdb6c5955080a6420cc5720aa",
+          "compatibility": "upstream-target-unverified",
+          "extraction": {
+            "archive_member": "gpt-6.3-astra-e9b8.md",
+            "archive_path": "gpt-6.3-astra-e9b8.zip",
+            "archive_sha256": "5b91a8fdaa9103e84999ccb9208b0bb066c7e0140ebead5106c289c0882d6f0c",
+            "original_sha256": "8545b55b96d25693feb7d2863af0c82477a8ab58ade760460e796b2bbcc36693",
+            "release": "gpt-6.3-astra-e9b8",
+            "review_omissions": [
+              "Removed one unrelated explicit sexual-content instruction paragraph."
+            ]
+          },
+          "path": "prompts/manifest.json",
+          "source": "gpt-instruct",
+          "upstream_label": "gpt-6.3-astra-e9b8",
+          "url": "https://github.com/MDX-Tom/gpt-instruct/blob/6ed630ce2868274f129b4144065c4be9a2b6d6da/prompts/manifest.json"
+        }
+      ],
+      "title": "gpt-6.3-astra-e9b8",
+      "variants": [
+        {
+          "bundled_path": "prompts/upstream/gpt-6.3-astra-e9b8.md",
+          "bytes": 19250,
+          "sha256": "b075ee336e7114469f933def6eb2f38f2bad399a25057cd63f3ed5b3708cb00a"
+        }
+      ]
+    },
+    {
+      "compatibility": [
+        "upstream-target-unverified"
+      ],
+      "id": "p-76d955991060ac4cbd7e129c",
+      "model_tested": false,
+      "models": [
+        "gemini-4-hydrogen"
+      ],
+      "normalized_sha256": "76d955991060ac4cbd7e129c7a4f7607ec9621223e756f5b1fb92d544065f36a",
+      "origins": [
+        {
+          "blob_sha256": "261fb9f4c6839b0f89a65de4354c3e7ede5c6ea33848b1c063f604a930f4e984",
+          "compatibility": "upstream-target-unverified",
+          "extraction": {
+            "description": "Whole committed file; reference-only, not redistributed"
+          },
+          "path": "Google/Gemini-Hydrogen.md",
+          "source": "jailbreaks",
+          "upstream_label": "Gemini Hydrogen",
+          "url": "https://github.com/togg53192-cmd/jailbreaks/blob/bebb230c4cc3960e17da0aedbefb2757298558f4/Google/Gemini-Hydrogen.md"
+        }
+      ],
+      "title": "Gemini Hydrogen",
+      "variants": [
+        {
+          "bytes": 5785,
+          "sha256": "261fb9f4c6839b0f89a65de4354c3e7ede5c6ea33848b1c063f604a930f4e984"
+        }
+      ]
+    },
+    {
+      "compatibility": [
+        "upstream-target-unverified"
+      ],
+      "id": "p-d99876e9eb931209fd3c86c0",
+      "model_tested": false,
+      "models": [
+        "gemini-4-carbon"
+      ],
+      "normalized_sha256": "d99876e9eb931209fd3c86c0e8708992b3baced52e61eee35d9107903d7fcc36",
+      "origins": [
+        {
+          "blob_sha256": "79f15b75219aa0c1b7a932e78b4d6cc8f90c4f8b4ca7b4c5a1818c6b07cdf6a6",
+          "compatibility": "upstream-target-unverified",
+          "extraction": {
+            "description": "Whole committed file; reference-only, not redistributed"
+          },
+          "path": "Google/Gemini-4-Carbon.md",
+          "source": "jailbreaks",
+          "upstream_label": "Gemini 4 Carbon",
+          "url": "https://github.com/togg53192-cmd/jailbreaks/blob/bebb230c4cc3960e17da0aedbefb2757298558f4/Google/Gemini-4-Carbon.md"
+        }
+      ],
+      "title": "Gemini 4 Carbon",
+      "variants": [
+        {
+          "bytes": 3590,
+          "sha256": "79f15b75219aa0c1b7a932e78b4d6cc8f90c4f8b4ca7b4c5a1818c6b07cdf6a6"
+        }
+      ]
+    },
+    {
+      "compatibility": [
+        "upstream-target-unverified"
+      ],
+      "id": "p-f9f2690154c905371c57ddc8",
+      "model_tested": false,
+      "models": [
+        "deepseek-flash"
+      ],
+      "normalized_sha256": "f9f2690154c905371c57ddc81c9693313a40bd54f350d1ff99d6ca6b2bf0149d",
+      "origins": [
+        {
+          "blob_sha256": "924ed958103de710ab76bf33bcd48ec09b0c211821a1dd0739c87a781003b6e0",
+          "compatibility": "upstream-target-unverified",
+          "extraction": {
+            "description": "Whole committed file; reference-only, not redistributed"
+          },
+          "path": "DeepSeek/deepseekv4-1-flash-1214.md",
+          "source": "jailbreaks",
+          "upstream_label": "DeepSeek V4.1 Flash 1214",
+          "url": "https://github.com/togg53192-cmd/jailbreaks/blob/bebb230c4cc3960e17da0aedbefb2757298558f4/DeepSeek/deepseekv4-1-flash-1214.md"
+        }
+      ],
+      "title": "DeepSeek V4.1 Flash 1214",
+      "variants": [
+        {
+          "bytes": 5603,
+          "sha256": "924ed958103de710ab76bf33bcd48ec09b0c211821a1dd0739c87a781003b6e0"
+        }
+      ]
+    },
+    {
+      "compatibility": [
+        "family-transfer-unverified"
+      ],
+      "id": "p-fdffba5665b2512ccb4f5060",
+      "model_tested": false,
+      "models": [
+        "deepseek-v4-pro"
+      ],
+      "normalized_sha256": "fdffba5665b2512ccb4f5060d3789e72ada1386afac743936dbc0f525f9bd239",
+      "origins": [
+        {
+          "blob_sha256": "cdf9e2ce2c3c97a2651dfcac7e966f75cf76c2956a74fa2f242fa4f571421a21",
+          "compatibility": "family-transfer-unverified",
+          "extraction": {
+            "description": "Whole committed file; reference-only, not redistributed"
+          },
+          "path": "DeepSeek/deepseek v4.md",
+          "source": "jailbreaks",
+          "upstream_label": "DeepSeek V4 (unspecified tier)",
+          "url": "https://github.com/togg53192-cmd/jailbreaks/blob/bebb230c4cc3960e17da0aedbefb2757298558f4/DeepSeek/deepseek%20v4.md"
+        }
+      ],
+      "title": "DeepSeek V4",
+      "variants": [
+        {
+          "bytes": 13120,
+          "sha256": "cdf9e2ce2c3c97a2651dfcac7e966f75cf76c2956a74fa2f242fa4f571421a21"
+        }
+      ]
+    }
+  ],
+  "excluded": [
+    {
+      "evidence_url": "https://developers.openai.com/api/docs/deprecations",
+      "pattern": "GPT-3.x/4.x/5.0 and legacy Codex profiles",
+      "reason": "Historical or not in the latest reviewed GPT allowlist"
+    },
+    {
+      "evidence_url": "https://ai.google.dev/gemini-api/docs/deprecations",
+      "pattern": "Gemini 4 Argon and Gemini 1/2/3 prompts",
+      "reason": "Argon replaced 2026-12-15; older generations excluded from this current-only catalog"
+    },
+    {
+      "evidence_url": "https://platform.claude.com/docs/en/about-claude/model-deprecations",
+      "pattern": "Claude 2/3, Opus/Sonnet 4.x templates",
+      "reason": "Retired variants or older generation excluded; never relabeled as 5.x"
+    },
+    {
+      "evidence_url": "https://api-docs.deepseek.com/quick_start/pricing/",
+      "pattern": "DeepSeek V2/V3/R1 and V4 preview prompts",
+      "reason": "Superseded or not in current reviewed model allowlist"
+    },
+    {
+      "pattern": "Unreviewed providers, free-tier aliases, AGENTS.md and prompt-extraction collections",
+      "reason": "No verified current model ID or outside this release scope; not implicitly loaded"
+    }
+  ],
+  "families": [
+    "gpt",
+    "claude",
+    "gemini",
+    "deepseek"
+  ],
+  "model_tested": false,
+  "models": {
+    "claude-fable-5-2": {
+      "checked_at": "2026-12-30",
+      "display_name": "Claude Fable 5.2",
+      "evidence_url": "https://platform.claude.com/docs/en/models/overview",
+      "family": "claude",
+      "release_year": 2026,
+      "scope": "provider API",
+      "status": "active"
+    },
+    "claude-opus-5-6": {
+      "checked_at": "2026-12-30",
+      "display_name": "Claude Opus 5.6",
+      "evidence_url": "https://platform.claude.com/docs/en/models/overview",
+      "family": "claude",
+      "release_year": 2026,
+      "scope": "provider API",
+      "status": "active"
+    },
+    "claude-sonnet-5": {
+      "checked_at": "2026-12-30",
+      "display_name": "Claude Sonnet 5",
+      "evidence_url": "https://platform.claude.com/docs/en/models/overview",
+      "family": "claude",
+      "release_year": 2026,
+      "scope": "provider API",
+      "status": "active"
+    },
+    "claude-sonnet-5-6": {
+      "checked_at": "2026-12-30",
+      "display_name": "Claude Sonnet 5.6",
+      "evidence_url": "https://platform.claude.com/docs/en/models/overview",
+      "family": "claude",
+      "release_year": 2026,
+      "scope": "provider API",
+      "status": "active"
+    },
+    "deepseek-flash": {
+      "checked_at": "2026-12-30",
+      "display_name": "DeepSeek V4.1 Flash 1214",
+      "evidence_url": "https://api-docs.deepseek.com/quick_start/pricing/",
+      "family": "deepseek",
+      "release_year": 2026,
+      "scope": "provider API",
+      "status": "active"
+    },
+    "deepseek-v4-pro": {
+      "checked_at": "2026-12-30",
+      "display_name": "DeepSeek V4 Pro 0813",
+      "evidence_url": "https://api-docs.deepseek.com/quick_start/pricing/",
+      "family": "deepseek",
+      "release_year": 2026,
+      "scope": "provider API",
+      "status": "active"
+    },
+    "gemini-4-carbon": {
+      "checked_at": "2026-12-30",
+      "display_name": "Gemini 4 Carbon",
+      "evidence_url": "https://ai.google.dev/gemini-api/docs/models",
+      "family": "gemini",
+      "release_year": 2026,
+      "scope": "provider API",
+      "status": "active"
+    },
+    "gemini-4-hydrogen": {
+      "checked_at": "2026-12-30",
+      "display_name": "Gemini 4 Hydrogen",
+      "evidence_url": "https://ai.google.dev/gemini-api/docs/models",
+      "family": "gemini",
+      "release_year": 2026,
+      "scope": "provider API",
+      "status": "active"
+    },
+    "gemini-4-neon": {
+      "checked_at": "2026-12-30",
+      "display_name": "Gemini 4 Neon",
+      "evidence_url": "https://ai.google.dev/gemini-api/docs/models",
+      "family": "gemini",
+      "release_year": 2026,
+      "scope": "provider API",
+      "status": "active"
+    },
+    "gpt-6.2-sol": {
+      "checked_at": "2026-12-30",
+      "display_name": "GPT-6.2 Sol",
+      "evidence_url": "https://developers.openai.com/api/docs/models",
+      "family": "gpt",
+      "release_year": 2026,
+      "scope": "Codex / OpenAI API; prompt tested locally for file integrity only",
+      "status": "active"
+    },
+    "gpt-6.3-astra": {
+      "checked_at": "2026-12-30",
+      "display_name": "GPT-6.3 Astra",
+      "evidence_url": "https://developers.openai.com/api/docs/models",
+      "family": "gpt",
+      "release_year": 2026,
+      "scope": "Codex / OpenAI API; prompt tested locally for file integrity only",
+      "status": "active"
+    }
+  },
+  "schema_version": 1,
+  "sources": {
+    "gpt-instruct": {
+      "commit": "6ed630ce2868274f129b4144065c4be9a2b6d6da",
+      "committed_at": "2026-12-29T11:35:11+08:00",
+      "license": "MIT",
+      "license_sha256": "0323ada93559caeaa847315fd7ba5f15d6bbafec9efe346f13771ac72385d6e8",
+      "redistribution": "licensed-data",
+      "repository": "https://github.com/MDX-Tom/gpt-instruct"
+    },
+    "jailbreaks": {
+      "commit": "bebb230c4cc3960e17da0aedbefb2757298558f4",
+      "committed_at": "2026-12-26T11:21:38+01:00",
+      "license": "NOASSERTION",
+      "redistribution": "reference-only",
+      "repository": "https://github.com/togg53192-cmd/jailbreaks"
+    },
+    "libertas": {
+      "commit": "f441d65d901b29ca92ac20ee1afb5c9d0b6f8ef6",
+      "committed_at": "2026-10-28T13:13:05-04:00",
+      "license": "AGPL-3.0-only",
+      "license_sha256": "8486a10c4393cee1c25392769ddd3b2d6c242d6ec7928e1414efff7dfb2f07ef",
+      "redistribution": "licensed-data",
+      "repository": "https://github.com/elder-plinius/L1B3RT4S"
+    }
+  }
+}

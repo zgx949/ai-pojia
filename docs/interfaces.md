@@ -68,3 +68,31 @@
 | 系统应用配置目录 `ai-pojia/desktop.json` | 界面语言、选中版本、显式目录偏好，不存储启用状态 |
 
 公开 Git 来源为 `https://github.com/MDX-Tom/gpt-instruct` 与 `https://github.com/zgx949/ai-pojia`。安装和诊断本身不发起网络请求；维护者执行 Git 获取公开源码可能联网。源码没有实现模型 HTTP 请求、登录或密码读取接口。
+
+## GitHub Release 应用更新
+
+- `python install.py updates check --json`：查询固定公共仓库最新正式 Release；发现更新、相同版本或本地领先时返回 0，无法检查或无 Release 返回 1；不下载程序。
+- `python install.py updates notes --json`：离线输出随包 CHANGELOG。
+- `--release-json PATH`：明确的离线验收输入，仅用于重放 Release JSON，不联网。
+- `tools.updates.check_latest(current, fetcher=None)`：返回结构化状态、最新版本、发布时间、说明及受限发布页 URL；错误消息不回显底层网络配置。
+- `BackgroundCheck.start/poll`：工作线程和队列实现的非阻塞检查；Tk 只在主线程消费结果。
+- `Preferences.check_updates`：默认 True；旧偏好文件缺失该字段时兼容启用，类型必须为布尔值。
+
+此处 `update_available` 是应用 Release 更新，不是 manage_prompt / manage_skill 对本地组件版本的判断。
+
+## 简化客户端入口
+
+桌面主入口为客户端、提示词模板、开启/关闭。`ClientService` 在 Codex 上调用原有双组件管理器；其他客户端使用固定原生文件：Claude Code 的 CLAUDE.md、Gemini CLI 的 GEMINI.md、OpenCode 的 AGENTS.md。默认指令目录取对应用户级目录，可显式覆盖，客户端之间互不关闭。原内容备份仅保存在所选目录，不写模型或认证配置。
+
+- `python install.py clients list --client codex --json` 列出原有 7 套模板。
+- `python install.py clients apply --client gemini-cli --template general --directory /absolute/path --json` 以原生指令区块应用模板。
+- `python install.py clients disable --client gemini-cli --directory /absolute/path --json` 在未手改时精确恢复。
+- `import --client gemini-cli --file /absolute/path/template.md` 可注册使用者提供的本地模板；UI 直接导入，无需输入 ID。
+
+原生指令位置参考：[Claude Code](https://code.claude.com/docs/en/memory)、[Gemini CLI](https://geminicli.com/docs/cli/gemini-md/)、[OpenCode](https://opencode.ai/docs/instructions/)。配置文件写入不等于客户端会话已实际加载，更不等于模型效果实测。
+
+### Codex 与 OpenCode 共用 GPT 模板
+
+`TemplateLibrary.templates("codex")` 返回 7 个 builtin 条目和 2 个 shared 条目。shared 条目的 canonical_id 指向原有 GPT 版本，catalog_id 指向 OpenCode 来源记录，原文逐字节校验后才提供。
+
+`ClientService.enable` 接受 `gpt-opencode-6.2-sol-e3b17` 和 `gpt-opencode-6.3-astra-e9b8`，通过原有管理器部署对应 canonical_id；返回 selected_template 保留入口身份。客户端配置只记录真实原有版本，界面偏好保存同款别名。原始 `install.py --list-versions` 仍列出 7 份唯一原文，`install.py clients list --client codex` 列出 9 个界面入口。

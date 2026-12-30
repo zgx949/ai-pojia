@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 from pathlib import Path
 import platform
 import shutil
@@ -31,8 +32,8 @@ def data_files() -> list[str]:
     """Use the same public allowlist as the source ZIP, never a whole local tree."""
     files = []
     for item in FILES:
-        if (item.startswith(("prompts/", "skills/ai-pojia/", "third_party/gpt-instruct/"))
-                or item in ("plugin.json", "LICENSE", "THIRD_PARTY_NOTICES.md")):
+        if (item.startswith(("prompts/", "skills/ai-pojia/", "third_party/"))
+                or item in ("plugin.json", "LICENSE", "THIRD_PARTY_NOTICES.md", "CHANGELOG.md")):
             source = ROOT / item
             if not source.is_file() or source.resolve() != source or is_link(source):
                 raise ValueError(f"Missing or redirected runtime file: {item}")
@@ -63,7 +64,12 @@ def freeze(work: Path) -> Path:
 
 def smoke_test(program: Path, work: Path) -> None:
     print("Checking packaged switch, version selection and restoration in a temporary home", flush=True)
-    subprocess.run([str(program), "--smoke-test"], cwd=work, timeout=90, check=True)
+    report = work / "smoke-report.txt"
+    result = subprocess.run([str(program), "--smoke-test"], cwd=work, timeout=90, check=False,
+                            env=dict(os.environ, AI_POJIA_SMOKE_REPORT=str(report)))
+    if result.returncode:
+        details = report.read_text(encoding="utf-8") if report.exists() else "No Python smoke-test report was produced"
+        raise RuntimeError(f"Packaged smoke test exited {result.returncode}: {details}")
 
 
 def build() -> Path:

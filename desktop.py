@@ -5,6 +5,7 @@ from __future__ import annotations
 
 from io import BytesIO
 import json
+import os
 from pathlib import Path
 import sys
 import tempfile
@@ -16,6 +17,9 @@ from tools.desktop_service import DesktopError, DesktopService
 from tools.desktop_settings import Preferences, settings_file, system_language
 from tools.manage_prompt import PromptError
 from tools.profiles import ROOT, load_profiles
+from tools.updates import BackgroundCheck, INTERVAL_MS
+from tools.update_window import UpdateWindow, summary as update_summary
+from tools.clients import CLIENTS, ClientService, ClientError, TemplateLibrary
 
 
 STATUS = {
@@ -58,9 +62,14 @@ def component_mark(report: dict) -> str:
 
 
 class SwitchWindow:
-    def __init__(self, root: tk.Tk, preferences: Path):
+    def __init__(self, root: tk.Tk, preferences: Path, *, update_checker=None, start_auto=True):
         self.root, self.file = root, preferences
         self.prefs = Preferences.load(preferences)
+        self.closed = False
+        self.release_checker = update_checker or BackgroundCheck()
+        self.release_result = None
+        self.release_window = None
+        self.notified_releases = set()
         self.version = json.loads((ROOT / "plugin.json").read_bytes())["version"]
         self.manifest, profiles = load_profiles()
         self.versions = list(profiles)
@@ -76,6 +85,19 @@ class SwitchWindow:
         root.iconphoto(True, self.icon)
         root.resizable(False, False)
         root.configure(background=BG)
+        client_bar = ttk.Frame(root, padding=(16, 10))
+        client_bar.pack(fill="x")
+        ttk.Label(client_bar, text="① 客户端").pack(side="left", padx=(0, 10))
+        self.client_names = {info["name"]: key for key, info in CLIENTS.items()}
+        self.client_choice = tk.StringVar(value=CLIENTS[self.prefs.client]["name"])
+        self.client_combo = ttk.Combobox(client_bar, textvariable=self.client_choice,
+                                         values=list(self.client_names), state="readonly", width=28)
+        self.client_combo.pack(side="left", fill="x", expand=True)
+        self.client_combo.bind("<<ComboboxSelected>>", lambda _: self.change_client())
+        self.import_button = ttk.Button(client_bar, text="导入模板", command=self.import_template)
+        self.import_button.pack(side="right", padx=(10, 0))
+        self.template_count = ttk.Label(client_bar)
+        self.template_count.pack(side="right", padx=8)
         self.canvas = tk.Canvas(root, width=self.px(WIDTH), height=self.px(HEIGHT),
                                 bg=BG, highlightthickness=0, borderwidth=0, takefocus=True)
         self.canvas.pack()
@@ -90,7 +112,82 @@ class SwitchWindow:
         root.bind("<F5>", lambda _: self.refresh())
         root.protocol("WM_DELETE_WINDOW", self.close)
         self.canvas.focus_set()
+        menu = tk.Menu(root)
+        advanced = tk.Menu(menu, tearoff=False)
+        advanced.add_command(label="模板来源与导入（高级）", command=self.open_catalog)
+        menu.add_cascade(label="详情", menu=advanced)
+        update_menu = tk.Menu(menu, tearoff=False)
+        update_menu.add_command(label="检查更新 / Check for updates", command=lambda: self.check_updates(manual=True))
+        update_menu.add_command(label="版本更新说明 / Release notes", command=self.show_updates)
+        self.auto_updates = tk.BooleanVar(value=self.prefs.check_updates)
+        update_menu.add_checkbutton(label="自动检查更新 / Automatic checks", variable=self.auto_updates,
+                                    command=self.toggle_update_checks)
+        menu.add_cascade(label="更新 / Updates", menu=update_menu)
+        root.configure(menu=menu)
+        bar = ttk.Frame(root, padding=(8, 4))
+        bar.pack(fill="x")
+        self.release_status = tk.StringVar(value="应用更新 / App updates: " + update_summary(None))
+        ttk.Label(bar, textvariable=self.release_status, width=50).pack(side="left", fill="x", expand=True)
+        ttk.Button(bar, text="检查更新", command=lambda: self.check_updates(manual=True)).pack(side="right")
         self.connect()
+        if start_auto:
+            root.after(800, self.automatic_update_check)
+
+    def automatic_update_check(self):
+        if self.closed:
+            return
+        if self.prefs.check_updates:
+            self.check_updates()
+        self.root.after(INTERVAL_MS, self.automatic_update_check)
+
+    def toggle_update_checks(self):
+        previous = self.prefs.check_updates
+        self.prefs.check_updates = self.auto_updates.get()
+        if not self.save():
+            self.prefs.check_updates = previous
+            self.auto_updates.set(previous)
+        elif self.prefs.check_updates:
+            self.check_updates()
+
+    def show_updates(self):
+        if self.release_window is None or not self.release_window.exists():
+            self.release_window = UpdateWindow(self.root, self.version,
+                                               lambda: self.check_updates(manual=True), self.release_result)
+        self.release_window.window.lift()
+        if self.release_result is None and not self.release_checker.running:
+            self.check_updates()
+
+    def check_updates(self, manual=False):
+        if self.closed:
+            return
+        started = self.release_checker.start(self.version)
+        self.release_status.set("应用更新 / App updates: 正在检查… / Checking…")
+        if manual:
+            self.show_updates()
+        if self.release_window is not None and self.release_window.exists():
+            self.release_window.checking()
+        if started:
+            self.root.after(100, self.poll_updates)
+
+    def poll_updates(self):
+        if self.closed:
+            return
+        result = self.release_checker.poll()
+        if result is None:
+            self.root.after(100, self.poll_updates)
+            return
+        self.release_result = result
+        self.release_status.set("应用更新 / App updates: " + update_summary(result))
+        if self.release_window is not None and self.release_window.exists():
+            self.release_window.set_result(result)
+        tag = result.get("latest_version")
+        if result["status"] == "update_available" and tag not in self.notified_releases:
+            self.notified_releases.add(tag)
+            self.show_updates()
+
+    def open_catalog(self):
+        from tools.catalog_window import CatalogWindow
+        return CatalogWindow(self.root)
 
     def tr(self, zh, en):
         return zh if self.prefs.language == "zh" else en
@@ -114,16 +211,59 @@ class SwitchWindow:
 
     def connect(self):
         p = self.prefs
-        self.service = DesktopService(Path(p.codex) if p.codex else None, Path(p.skills) if p.skills else None)
+        self.client_id = p.client
+        directory = (Path(p.codex) if p.codex else None) if p.client == "codex" else (
+            Path(p.client_directories[p.client]) if p.client in p.client_directories else None)
+        self.service = ClientService(p.client, directory, Path(p.skills) if p.skills else None,
+                                     library=TemplateLibrary(self.file.parent / "templates"))
+        self.template_options = self.service.templates()
+        self.versions = [item["id"] for item in self.template_options]
+        self.template_count.configure(text=f"{len(self.versions)} 套模板")
+        saved = p.version if p.client == "codex" else p.client_templates.get(p.client)
+        fallback = self.manifest["default_version"] if p.client == "codex" else "general"
+        self.selected = saved if saved in self.versions else fallback
+        self.import_button.configure(state="disabled" if p.client == "codex" else "normal")
         self.changed = False
         self.refresh()
+
+    def change_client(self):
+        previous = self.prefs.client
+        self.prefs.client = self.client_names[self.client_choice.get()]
+        if not self.save():
+            self.prefs.client = previous
+            self.client_choice.set(CLIENTS[previous]["name"])
+            return
+        self.connect()
+
+    def remember_template(self, version):
+        if self.client_id == "codex":
+            self.prefs.version = version
+        else:
+            self.prefs.client_templates[self.client_id] = version
+        self.selected = version
+        self.save()
+
+    def import_template(self):
+        if self.client_id == "codex":
+            return
+        filename = filedialog.askopenfilename(parent=self.root, title="导入你有权使用的 UTF-8 提示词模板")
+        if not filename:
+            return
+        try:
+            item = self.service.library.import_file(self.client_id, Path(filename))
+            self.remember_template(item["id"])
+            self.connect()
+        except (OSError, ValueError, KeyError):
+            messagebox.showerror("导入未完成", "请检查文件为 UTF-8 文本、大小不超过 1 MiB，且目录可写。", parent=self.root)
 
     def refresh(self):
         if self.busy:
             return
         self.report = self.service.status()
         if self.report["prompt"]["status"] == "installed" and self.report["version"] in self.versions:
-            self.selected = self.report["version"]
+            choice = next((item for item in self.template_options if item["id"] == self.selected), {})
+            if choice.get("canonical_id", choice.get("id")) != self.report["version"]:
+                self.selected = self.report["version"]
         self.draw()
 
     def label(self, x, y, text, size=14, color=INK, bold=False, anchor="w", limit=None):
@@ -140,7 +280,7 @@ class SwitchWindow:
 
     def draw(self):
         t = self.tr
-        self.root.title(t("AI破甲", "ai-pojia") + "  ·  Codex")
+        self.root.title(t("AI破甲", "ai-pojia") + "  ·  " + CLIENTS[self.client_id]["name"])
         self.canvas.delete("all")
         report = self.report
         state = report["state"]
@@ -151,20 +291,24 @@ class SwitchWindow:
         self.label(t(164, 182), 43, "v" + self.version, 13, MUTED)
         self.label(407, 41, t("EN", "中文"), 14, MUTED, True, "center")
         self.label(487, 41, t("刷新", "Refresh"), 13, MUTED)
-        self.label(68, 114, t("Codex 工作指令", "Codex instructions"), 14, "#c1d9e6", True)
+        self.label(68, 114, CLIENTS[self.client_id]["name"] + t(" 提示词", " instructions"), 14, "#c1d9e6", True)
         self.label(47, 157, t("处理中…", "Working…") if self.busy else t(*STATUS[state]),
                    32, "#ffffff", True)
         hint = {
-            "off": ("开启将替换 Codex 内置指令并安装 Skill", "Replace built-in instructions and install the Skill."),
+            "off": ("选好模板后，点击右侧开关开启", "Select a template, then turn on the switch."),
             "on": ("本地配置已完成；新会话采用后可使用", "Files configured. Start a new Codex session."),
             "attention": ("当前 profile 使用另一指令路径，点击配置提示", "The selected profile uses another instruction file."),
             "partial": ("点击开关，选择补全安装或恢复原配置", "Choose to complete setup or restore the original."),
             "conflict": ("点击查看详情，已保留本地文件", "Review details. Local edits are protected."),
         }
+        if self.client_id != "codex" and state == "off":
+            hint["off"] = ("开启后写入客户端指令，保留原有内容", "Apply instructions and preserve existing content.")
         self.label(49, 211, t(*hint[state]), 14, "#c7dfea", limit=460)
-        self.label(81, 296, t("指令版本", "Profile"), 15, INK, True)
-        self.label(472, 296, self.selected, 14, TEAL, True, "e", 300)
-        for y, title, mark in zip((357, 412), (t("执行指令", "Instructions"), t("工程 Skill", "Engineering Skill")), marks):
+        self.label(81, 296, t("② 提示词", "Template"), 15, INK, True)
+        selected_title = next((item["title"] for item in self.template_options if item["id"] == self.selected), self.selected)
+        self.label(472, 296, selected_title, 14, TEAL, True, "e", 300)
+        second = t("工程 Skill", "Engineering Skill") if self.client_id == "codex" else t("恢复记录", "Restore record")
+        for y, title, mark in zip((357, 412), (t("客户端指令", "Instructions"), second), marks):
             self.label(81, y, title, 15)
             zh, en, color = MARKS[mark]
             self.label(460, y, t(zh, en), 13, color, True, "center")
@@ -178,7 +322,7 @@ class SwitchWindow:
         }
         footer = t("仅操作本地文件，不切换模型", "Local files only. Your model stays the same.")
         if self.changed:
-            footer = t("请重启 Codex 或开启新会话", "Restart Codex or start a new session.")
+            footer = t("请重启客户端或开启新会话", "Restart the client or start a new session.")
         if state == "conflict":
             footer = t("查看详情与恢复选项", "Review and restore")
             self.actions["details"] = ((312, 460, 537, 498), self.conflict)
@@ -253,22 +397,17 @@ class SwitchWindow:
         if hasattr(self, "menu"):
             self.menu.destroy()
         self.menu = menu = tk.Menu(self.root, tearoff=False)
-        for version in self.versions:
-            description = t(*TITLES.get(version, ("", "")))
-            release = next(item for item in self.manifest["releases"] if item["id"] == version)
-            source = t("原文", "verbatim") if release.get("content_kind") == "upstream" else t("适配", "reviewed")
+        for item in self.template_options:
+            version = item["id"]
             mark = "✓  " if version == self.selected else "     "
-            menu.add_command(label=f"{mark}{version}    {description} · {source}",
-                             command=lambda v=version: self.choose(v))
+            menu.add_command(label=mark + item["title"], command=lambda v=version: self.choose(v))
         menu.tk_popup(self.canvas.winfo_rootx()+self.px(150), self.canvas.winfo_rooty()+self.px(313))
 
     def choose(self, version):
         if self.report["state"] in ("on", "attention"):
             self.apply(version)
         else:
-            self.selected = version
-            self.prefs.version = version
-            self.save()
+            self.remember_template(version)
             self.draw()
 
     def toggle(self):
@@ -297,12 +436,12 @@ class SwitchWindow:
             expected = ("on", "attention") if version else ("off",)
             if new["state"] not in expected or (version and new["update_available"]):
                 raise DesktopError(self.tr("状态校验失败，请刷新并检查安装目录。", "Check the target folders and refresh."))
-            self.prefs.version = version or self.selected
-            self.selected = self.prefs.version
+            self.remember_template(version or self.selected)
             self.changed = True
-            self.save()
-        except DesktopError as exc:
+        except (DesktopError, ClientError) as exc:
             error = str(exc)
+        except (OSError, ValueError):
+            error = "无法读写模板或配置，已保留原有文件，请检查目录。"
         finally:
             self.busy = False
             self.refresh()
@@ -314,7 +453,7 @@ class SwitchWindow:
 
     def conflict(self):
         reasons = []
-        for name, key in (("Codex", "prompt"), ("Skill", "skill")):
+        for name, key in ((CLIENTS[self.client_id]["name"], "prompt"), ("恢复/Skill", "skill")):
             data = self.report[key]
             if component_mark(data) == "error":
                 reasons.append(name + " · " + (data.get("error") or data.get("message", "")))
@@ -324,6 +463,14 @@ class SwitchWindow:
             self.apply(None)
 
     def folders(self):
+        if self.client_id != "codex":
+            location = filedialog.askdirectory(parent=self.root, title="选择客户端指令目录",
+                                               initialdir=str(self.service.directory if self.service.directory.exists() else Path.home()), mustexist=True)
+            if location:
+                self.prefs.client_directories[self.client_id] = location
+                if self.save():
+                    self.connect()
+            return
         t = self.tr
         window = tk.Toplevel(self.root)
         window.title(t("目录设置", "Folders"))
@@ -373,6 +520,7 @@ class SwitchWindow:
 
     def close(self):
         if not self.busy:
+            self.closed = True
             self.root.destroy()
 
 
@@ -387,7 +535,11 @@ def smoke_test(root):
         config.write_bytes(original)
         settings = base / "prefs.json"
         Preferences("zh", codex=str(home)).save(settings)
-        ui = SwitchWindow(root, settings)
+        from tools.updates import BackgroundCheck
+        fixture = {"tag_name": "v99.0.0", "name": "Update-check test fixture", "body": "Offline smoke test",
+                   "draft": False, "prerelease": False,
+                   "html_url": "https://github.com/zgx949/ai-pojia/releases/tag/v99.0.0"}
+        ui = SwitchWindow(root, settings, update_checker=BackgroundCheck(lambda: fixture))
         root.update()
         if ui.report["state"] != "off" or config.read_bytes() != original:
             raise RuntimeError("Unexpected startup state")
@@ -401,12 +553,70 @@ def smoke_test(root):
         if ui.report["state"] != "on":
             raise RuntimeError("Switch did not enable both components")
         ui.choose(ui.versions[-1])
-        if ui.report["state"] != "on" or ui.report["version"] != ui.versions[-1]:
+        last_choice = ui.template_options[-1]
+        if (ui.report["state"] != "on" or ui.report["version"] != last_choice.get("canonical_id", last_choice["id"])
+                or ui.selected != ui.versions[-1]):
             raise RuntimeError("Packaged profile did not load")
         ui.language()
+        # Exercise the actual catalog window, services and source packaging too.
+        from tools.catalog import CatalogStore
+        from tools.catalog_window import CatalogWindow
+        browser = CatalogWindow(root, CatalogStore(base / "catalog"))
+        browser.family.set("deepseek")
+        browser.change_family()
+        root.update()
+        bundled = next(e for e in browser.items.values() if any(v.get("bundled_path") for v in e["variants"]))
+        browser.tree.selection_set(bundled["id"])
+        browser.select()
+        if browser.store.verify()["status"] != "verified":
+            raise RuntimeError("Packaged catalog selection failed")
+        browser.undo()
+        if browser.store.state()["selections"]:
+            raise RuntimeError("Catalog undo failed")
+        browser.window.destroy()
+        # Real worker + Tk polling + release dialog; no external network in smoke tests.
+        import time
+        deadline = time.monotonic() + 5
+        while ui.release_result is None and time.monotonic() < deadline:
+            root.update()
+            time.sleep(0.02)
+        if ui.release_result is None or ui.release_result["status"] != "update_available":
+            raise RuntimeError("Update-check fixture did not reach the UI")
+        if "Offline smoke test" not in ui.release_window.remote.get("1.0", "end"):
+            raise RuntimeError("Release notes not displayed")
+        ui.check_updates(manual=True)
+        deadline = time.monotonic() + 5
+        while ui.release_checker.running and time.monotonic() < deadline:
+            root.update()
+            time.sleep(0.02)
+        if ui.release_checker.running:
+            raise RuntimeError("Manual update check did not complete")
+        ui.release_window.window.destroy()
         ui.toggle()
         if ui.report["state"] != "off" or config.read_bytes() != original:
             raise RuntimeError("Failed to restore fixture")
+        for client in ("claude-code", "gemini-cli", "opencode"):
+            location = base / client
+            location.mkdir()
+            native = location / CLIENTS[client]["filename"]
+            pristine = b"# Personal client rules\r\nKeep me."
+            native.write_bytes(pristine)
+            ui.prefs.client_directories[client] = str(location)
+            ui.client_choice.set(CLIENTS[client]["name"])
+            ui.change_client()
+            if ui.client_id != client or ui.selected != "general":
+                raise RuntimeError("Client selector did not select the default template")
+            ui.toggle()
+            if ui.report["state"] != "on" or b"ai-pojia:begin" not in native.read_bytes():
+                raise RuntimeError("Native client instructions were not applied")
+            ui.toggle()
+            if native.read_bytes() != pristine:
+                raise RuntimeError("Native client restore changed original bytes")
+        ui.client_choice.set(CLIENTS["codex"]["name"])
+        ui.change_client()
+        if len(ui.versions) != 9:
+            raise RuntimeError("Original GPT template set was not restored")
+
 
 
 def main():
@@ -425,15 +635,22 @@ def main():
             smoke_test(root)
             root.destroy()
             return 0
-        SwitchWindow(root, settings_file())
+        ui = SwitchWindow(root, settings_file())
+        if sys.argv[1:] == ["--catalog"]:
+            ui.open_catalog()
         root.deiconify()
         root.mainloop()
         return 0
     except Exception as exc:
         if testing:
+            import traceback
             if sys.stderr:
-                import traceback
                 traceback.print_exc()
+            # Windowed frozen apps have no stderr. Explicit build-test reporting
+            # is opt-in and contains only isolated smoke-test fixture diagnostics.
+            report = os.environ.get("AI_POJIA_SMOKE_REPORT")
+            if report:
+                Path(report).write_text(traceback.format_exc(), encoding="utf-8")
             return 1
         if root is not None:
             msg = "无法启动，请检查应用文件和偏好设置。" if system_language() == "zh" else "Check the app and preferences."

@@ -186,6 +186,16 @@ def parser() -> argparse.ArgumentParser:
 
 
 def main(argv: Optional[list[str]] = None) -> int:
+    arguments = list(sys.argv[1:] if argv is None else argv)
+    if arguments[:1] == ["catalog"]:
+        from tools.catalog import main as catalog_main
+        return catalog_main(arguments[1:])
+    if arguments[:1] == ["updates"]:
+        from tools.updates import main as updates_main
+        return updates_main(arguments[1:])
+    if arguments[:1] == ["clients"]:
+        from tools.clients import main as clients_main
+        return clients_main(arguments[1:])
     sys.stdout.reconfigure(errors="backslashreplace")
     cli = parser()
     args = cli.parse_args(argv)

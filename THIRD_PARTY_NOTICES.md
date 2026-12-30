@@ -30,3 +30,15 @@ v0.3.0 核对的上游版本为 [`6fb366b3fe17103828c35d60bb9ee8334026cec8`](htt
 ## v0.5.0 上游部署快照
 
 上游固定提交仍为 `6ed630ce2868274f129b4144065c4be9a2b6d6da`。部署内容转为 `prompts/upstream/` 的 7 项快照，5 项与上游 Markdown 逐字节一致；cyber-v1 移除一段签名校验绕过示例，e9b8 移除一段无关露骨内容指令。各项原始 ZIP、原文和部署摘要及差异描述记录在 `prompts/manifest.json`。旧工程改写文件仅作历史追溯。
+
+## v0.6.0 多模型目录
+
+- MDX-Tom/gpt-instruct：MIT，固定 `6ed630ce2868274f129b4144065c4be9a2b6d6da`。当前仅分发 6.3 Astra e9b8 和 6.2 Sol e3b17 的部署快照，原文/部署差异仍在 manifest.json，旧记录只描述历史版本。
+- elder-plinius/L1B3RT4S：作者 Pliny the Prompter / elder-plinius，固定 `f441d65d901b29ca92ac20ee1afb5c9d0b6f8ef6`，AGPL-3.0。仅摘录 DEEPSEEK.mkd 的 V4.1 家族通用模板，不含历史部分和示例响应；精确 Git blob 摘要、字节范围、部署摘要在 catalog.json。摘录保留原字节并标记跨小版本适配未验证；[原许可全文](third_party/L1B3RT4S/LICENSE)随包提供。[可复现来源](https://github.com/elder-plinius/L1B3RT4S/blob/f441d65d901b29ca92ac20ee1afb5c9d0b6f8ef6/DEEPSEEK.mkd)。该数据不改授 MIT。
+- togg53192-cmd/jailbreaks：固定 `bebb230c4cc3960e17da0aedbefb2757298558f4`。未核实到明确再分发许可，标为 NOASSERTION。只分发路径、版本、摘要和链接，不包含其提示词全文。用户导入的授权副本只存在用户自选的私有状态目录，不进入源码 ZIP 或桌面构建。
+
+目录聚合不等于第三方许可证统一；根目录 MIT 声明仅覆盖本项目原创部分。后续增加模型或来源需重新复核许可和适配证据。
+
+## 客户端与模板简化修订
+
+恢复 gpt-instruct 同一固定提交的原有全部 7 项部署快照，来源、原文/部署摘要及原有两项审阅移除保持不变；之前“当前仅分发两项”的说明只描述前一修订。其他客户端默认提供本项目既有通用工程改写，不冒充原生模型专用提示词。未确认再分发许可的额外来源仍不打包全文，用户自行导入的文件仅存本地。

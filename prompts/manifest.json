@@ -5,7 +5,7 @@
   "commit": "6ed630ce2868274f129b4144065c4be9a2b6d6da",
   "license": "MIT",
   "upstream_manifest_sha256": "069a1e8f9c9ca41cbd54391a2e5d395fdcab398bdb6c5955080a6420cc5720aa",
-  "default_version": "gpt-5.6-v45",
+  "default_version": "gpt-6.3-astra-e9b8",
   "releases": [
     {
       "id": "gpt-5.6-v45",

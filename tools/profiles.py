@@ -17,7 +17,7 @@ if sys.platform == "darwin" and getattr(sys, "frozen", False):
     ROOT = Path(sys.executable).parent.parent / "Resources"
 PROMPTS = ROOT / "prompts"
 MANIFEST = PROMPTS / "manifest.json"
-BASE_VERSION = "gpt-5.6-v45"
+BASE_VERSION = "gpt-6.3-astra-e9b8"
 VERSION = re.compile(r"gpt-[a-z0-9]+(?:[.-][a-z0-9]+)*\Z")
 DIGEST = re.compile(r"[a-f0-9]{64}\Z")
 
