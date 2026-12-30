@@ -27,7 +27,7 @@ Existing non-Codex instructions are preserved, with a managed block appended. Re
 
 Startup checks, six-hour periodic checks, manual checks, release notes, local changelog and release history remain available. Automatic checks can be disabled. Failure or rate limiting never means “up to date”; no binary is automatically downloaded or replaced.
 
-Current version: **v0.6.1**. [Release and downloads](https://github.com/zgx949/ai-pojia/releases/tag/v0.6.1). Older v0.6.0 builds can detect this stable release; use the release page if GitHub limits API requests. Installation success does not prove session loading or model behavior.
+Current version: **v0.6.2**. [Release and downloads](https://github.com/zgx949/ai-pojia/releases/tag/v0.6.2). Older v0.6.0 builds can detect this stable release; use the release page if GitHub limits API requests. Installation success does not prove session loading or model behavior.
 
 ```bash
 python desktop.py

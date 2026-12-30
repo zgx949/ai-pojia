@@ -15,7 +15,7 @@ class CatalogTest(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
-        self.root = Path(self.temp.name)
+        self.root = Path(self.temp.name).resolve()
         self.home = self.root / "中文 state"
         self.store = catalog.CatalogStore(self.home)
         self.gpt = next(e for e in self.store.entries.values() if "gpt-6.3-astra" in e["models"])

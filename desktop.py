@@ -527,7 +527,7 @@ class SwitchWindow:
 def smoke_test(root):
     """Exercise the real window and managers without touching a user's client."""
     with tempfile.TemporaryDirectory(prefix="ai-pojia-test-") as folder:
-        base = Path(folder)
+        base = Path(folder).resolve()
         home = base / "Codex"
         home.mkdir()
         original = b"model_instructions_file = 'my.md'\r\nmodel = 'fixture'\r\n"

@@ -27,7 +27,7 @@ class UpdatesTest(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
-        self.root = Path(temp.name)
+        self.root = Path(temp.name).resolve()
 
     def test_numeric_version_order_not_lexicographic(self):
         self.assertGreater(updates.version_key("v0.10.0"), updates.version_key("0.9.9"))

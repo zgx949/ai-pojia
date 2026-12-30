@@ -71,7 +71,7 @@ Claude Code、Gemini CLI、OpenCode 可点击「导入模板」，选择你有�
 
 ## 下载与开发
 
-当前版本 **v0.6.1**。[正式发布与 Windows 下载](https://github.com/zgx949/ai-pojia/releases/tag/v0.6.1)。旧版 v0.6.0 的更新检测可识别此正式版本；网络限流时可直接打开发布页。
+当前版本 **v0.6.2**。[正式发布与 Windows 下载](https://github.com/zgx949/ai-pojia/releases/tag/v0.6.2)。旧版 v0.6.0 的更新检测可识别此正式版本；网络限流时可直接打开发布页。
 
 命令行仅供需要时使用，日常用桌面界面即可：
 
