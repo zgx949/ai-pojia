@@ -49,7 +49,7 @@ class ProfilesTest(unittest.TestCase):
         catalog = self.cli("--list-versions")
         self.assertFalse(self.home.exists())
         self.assertEqual(catalog["default_version"], BASE)
-        self.assertEqual(len(catalog["releases"]), 6)
+        self.assertEqual(len(catalog["releases"]), 7)
         self.home.mkdir()
         original = b"model_instructions_file = 'prior.md' # keep\r\nmodel = 'local'"
         self.config.write_bytes(original)

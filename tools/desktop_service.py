@@ -50,7 +50,7 @@ class DesktopService:
         skill = _inspect(manage_skill.doctor, self.skills_dir)
         states = {prompt["status"], skill["status"]}
         if states == {"installed"}:
-            state = "on"
+            state = "attention" if prompt.get("effective_reference_matches") is False else "on"
         elif states == {"missing"}:
             state = "off"
         elif states == {"installed", "missing"}:

@@ -7,7 +7,7 @@
 - 默认的 `gpt-5.6-v45` 直接使用 [ai-pojia.md](ai-pojia.md)。其他版本使用相同的通用指令，去掉结尾换行后追加两个 LF 和 `<版本 ID>.md` 的完整内容。仓库统一使用 UTF-8 和 LF。
 - `python3 install.py --list-versions --json` 校验所有本地版本并输出清单。安装不下载文件，也不执行上游脚本。原始 ZIP 的摘要仅在维护者同步上游时校验。
 - `--status --json` 的 `components.prompt.source_files` 列出组成文件，`source_sha256` 对应合成后的字节。安装记录包含选中的版本和摘要。旧状态按 v45 处理。显式选择另一个版本不会替换最初备份。
-- `--verify` 要求本地清单校验通过，指令与 Skill 都已安装且与当前源码一致。结果只反映本地状态。安装器不会调用模型，无法确认某个会话采用了哪个 profile 或判断任务表现。
+- `--verify` 要求本地清单校验通过，指令与 Skill 都已安装且与当前源码一致。指定或默认 profile 覆盖指令路径时，Python 3.11+ 下校验失败。结果只反映本地状态。安装器不会调用模型，无法确认某个会话采用了哪个 profile 或判断任务表现。
 
 ## 维护者同步流程
 
@@ -15,7 +15,7 @@
 
 ```bash
 git clone --filter=blob:none --no-checkout https://github.com/MDX-Tom/gpt-instruct.git ../gpt-instruct
-git -C ../gpt-instruct checkout --detach 6fb366b3fe17103828c35d60bb9ee8334026cec8
+git -C ../gpt-instruct checkout --detach 6ed630ce2868274f129b4144065c4be9a2b6d6da
 python3 tools/sync_upstream.py ../gpt-instruct
 ```
 
@@ -35,6 +35,6 @@ python3 tools/package_release.py
 
 ## 适配边界
 
-保留上游的任务连续性、修改副本、差异、运行记录、产物回读和恢复验证。改写版遵循真实授权范围，未移植强制取消拒答、将任意真实对象视为虚构环境或其他与本地任务无关的指令。专项版面向本地防御性维护。上游交互菜单、自定义 ZIP 导入、整份配置快照恢复与模型评测工具链不在此安装器中。
+保留上游的任务连续性、修改副本、差异、运行记录、产物回读和恢复验证。改写版遵循真实授权范围，未移植强制取消拒答、将任意真实对象视为虚构环境或其他与本地任务无关的指令。专项版现覆盖组件、配置和调用链等本地软件工程任务。新增 6.3 版提取任务连续性、正常入口、失败恢复和交付核验等工程要点，原文的其他用途指令未部署。上游交互菜单、自定义 ZIP 导入、整份配置快照恢复与模型评测工具链不在此安装器中。
 
 详见[第三方声明](../THIRD_PARTY_NOTICES.md)与[验证范围](../docs/validation.md)。

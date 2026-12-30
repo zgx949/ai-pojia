@@ -188,6 +188,58 @@ def config_warnings(text: str) -> list[str]:
     return warnings
 
 
+def configuration_diagnostics(text: str, root: Path, target_models: list[str],
+                              profile: Optional[str] = None) -> Dict[str, Any]:
+    """Resolve declared configuration only, without opening referenced files.
+
+    The client may also apply launch arguments and project configuration. Those
+    inputs are deliberately not inferred from unrelated files or running apps.
+    Return comparisons, never provider values, model names or profile paths.
+    """
+    report = {"instruction_resolution": "unknown", "effective_reference_matches": None,
+              "model_match": None, "runtime_loaded": None, "diagnostic_warnings": []}
+    if tomllib is None:
+        if profile is not None:
+            report["diagnostic_warnings"].append("命名 profile 诊断需要 Python 3.11+，当前解析结果未知。")
+        return report
+    try:
+        config = tomllib.loads(text)
+    except tomllib.TOMLDecodeError:
+        raise PromptError("config.toml 语法无效，请先修复配置。") from None
+    selected = profile if profile is not None else config.get("profile")
+    effective = dict(config)
+    origin = "root"
+    if selected is not None:
+        profiles = config.get("profiles", {})
+        entry = profiles.get(selected) if isinstance(profiles, dict) and isinstance(selected, str) else None
+        if not isinstance(entry, dict):
+            report["effective_reference_matches"] = False
+            report["diagnostic_warnings"].append("指定的 profile 不存在或类型无效，请核对启动参数和配置。")
+            return report
+        effective.update(entry)
+        if "model_instructions_file" in entry:
+            origin = "profile"
+    reference = effective.get("model_instructions_file")
+    matches = False
+    if isinstance(reference, str) and reference and "\x00" not in reference:
+        try:
+            path = Path(reference).expanduser()
+            if not path.is_absolute():
+                path = root / path
+            matches = os.path.normcase(os.path.abspath(path)) == os.path.normcase(os.path.abspath(root / PROFILE))
+        except (OSError, ValueError, RuntimeError):
+            report["diagnostic_warnings"].append("无法解析配置中的指令路径，请核对路径格式。")
+    report.update(instruction_resolution=origin, effective_reference_matches=matches)
+    model = effective.get("model")
+    if isinstance(model, str):
+        report["model_match"] = model in target_models
+        if not report["model_match"]:
+            report["diagnostic_warnings"].append("配置模型与所选提示词的上游目标列表不一致；请核对版本或模型别名。")
+    if not matches and origin == "profile":
+        report["diagnostic_warnings"].append("当前 profile 覆盖了顶层指令路径；两个组件已安装仍不代表该 profile 使用它。")
+    return report
+
+
 def replace_field(text: str, replacement: Optional[str]) -> str:
     index, first_table, lines = instruction_slot(text)
     if index is not None:
@@ -274,6 +326,7 @@ def select_profile(state: Optional[dict], requested: Optional[str] = None) -> tu
         "version": selected, "source_sha256": digest(profiles[selected]),
         "upstream_commit": manifest["commit"], "verified_versions": len(profiles),
         "source_files": [str(PROMPTS / "ai-pojia.md")],
+        "target_models": next(item["target_models"] for item in manifest["releases"] if item["id"] == selected),
     }
     if selected != BASE_VERSION:
         metadata["source_files"].append(str(PROMPTS / f"{selected}.md"))
@@ -458,7 +511,7 @@ def uninstall(root: Path, dry_run: bool = False, *,
     return dict(result("uninstall", root), status="removed", backup=str(root / BACKUPS / saved))
 
 
-def doctor(root: Path) -> Dict[str, Any]:
+def doctor(root: Path, profile: Optional[str] = None) -> Dict[str, Any]:
     directory(root, absent_ok=True)
     state = read_state(root)
     info, source = select_profile(state)
@@ -466,6 +519,9 @@ def doctor(root: Path) -> Dict[str, Any]:
     config = read_regular(root / "config.toml") or b""
     status.update(source=str(PROMPTS / "ai-pojia.md"), python=sys.version.split()[0],
                   verification="configuration-only", warnings=config_warnings(config.decode("utf-8")), **info)
+    diagnostics = configuration_diagnostics(config.decode("utf-8"), root, info["target_models"], profile)
+    status["warnings"].extend(diagnostics.pop("diagnostic_warnings"))
+    status.update(diagnostics)
     if not state:
         if read_regular(root / PROFILE) is not None:
             raise PromptError("存在未受管的同名提示词")
@@ -493,6 +549,8 @@ def parser() -> argparse.ArgumentParser:
         child.add_argument("--json", action="store_true", default=argparse.SUPPRESS)
         if command == "install":
             child.add_argument("--version")
+        if command == "doctor":
+            child.add_argument("--profile", help="只读解析指定的命名 profile，不启动客户端")
         if command in ("install", "uninstall"):
             child.add_argument("--dry-run", action="store_true")
     return cli
@@ -510,7 +568,7 @@ def main(argv: Optional[list] = None) -> int:
         elif args.command == "uninstall":
             output = uninstall(root, args.dry_run)
         else:
-            output = doctor(root)
+            output = doctor(root, args.profile)
         code = 1 if output["status"] == "modified" else 0
     except (PromptError, OSError, UnicodeError, ValueError) as error:
         output = dict(result(args.command, root), status="error", error=str(error))

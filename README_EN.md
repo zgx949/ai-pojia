@@ -10,7 +10,7 @@
   <a href="https://github.com/zgx949/ai-pojia/stargazers"><img src="https://img.shields.io/github/stars/zgx949/ai-pojia?logo=github&amp;label=Stars" alt="GitHub Stars"></a>
   <a href="https://github.com/zgx949/ai-pojia/actions/workflows/ci.yml"><img src="https://github.com/zgx949/ai-pojia/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="https://github.com/zgx949/ai-pojia/releases/tag/v0.4.0"><img src="https://img.shields.io/badge/ai--pojia-v0.4.0-0f766e" alt="ai-pojia v0.4.0"></a>
-  <a href="prompts/manifest.json"><img src="https://img.shields.io/badge/gpt--instruct-6fb366b-365c85" alt="gpt-instruct 6fb366b"></a>
+  <a href="prompts/manifest.json"><img src="https://img.shields.io/badge/gpt--instruct-6ed630c-365c85" alt="gpt-instruct 6ed630c"></a>
   <a href="#advanced-command-line-use"><img src="https://img.shields.io/badge/CLI-Python%203.9%2B-3776AB?logo=python&amp;logoColor=white" alt="CLI requires Python 3.9+"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-d69a32" alt="MIT"></a>
 </p>
@@ -25,6 +25,10 @@
 <a href="#quick-start">Download</a> · <a href="#choose-a-version">Versions</a> · <a href="#advanced-command-line-use">CLI</a> · <a href="#check-and-restore">Recovery</a> · <a href="CHANGELOG.md">Changelog</a>
 
 </div>
+
+## Current source revision
+
+This directory contains **v0.4.1-dev**, a local source revision. The v0.4.0 desktop downloads below do not contain these changes. The source pins upstream `6ed630c`, adds the seventh release as a local engineering adaptation, and diagnoses named profile overrides. Use `python install.py --doctor --profile NAME --json` to inspect a declared launch profile. Verification fails for a confirmed instruction path override. See [engineering audit](docs/engineering-audit.md) and [interfaces](docs/interfaces.md).
 
 ## Quick start
 
@@ -60,18 +64,19 @@
 
 ## Choose a version
 
-ai-pojia includes six local adaptations of a [pinned gpt-instruct revision](https://github.com/MDX-Tom/gpt-instruct/tree/6fb366b3fe17103828c35d60bb9ee8334026cec8). Target models come from the upstream manifest. Select a version ID below to read the instructions.
+ai-pojia includes seven local adaptations of a [pinned gpt-instruct revision](https://github.com/MDX-Tom/gpt-instruct/tree/6ed630ce2868274f129b4144065c4be9a2b6d6da). Target models come from the upstream manifest. Select a version ID below to read the instructions.
 
 | Version ID | Upstream targets | Local workflow |
 | --- | --- | --- |
 | [`gpt-5.6-v45`](prompts/ai-pojia.md) | GPT-5.6 Sol | **Default**, ongoing work and original file protection |
 | [`gpt-6.2-astra-e3b16`](prompts/gpt-6.2-astra-e3b16.md) | GPT-6.2 / 6.3 Astra | Reopen outputs, validate formats and check hashes |
+| [`gpt-6.3-astra-e9b8`](prompts/gpt-6.3-astra-e9b8.md) | GPT-6.3 Astra | Call flows, configuration and complete delivery |
 | [`gpt-6.2-sol-e3b17`](prompts/gpt-6.2-sol-e3b17.md) | GPT-6.2 Sol | Baselines, regression tests and recovery |
-| [`gpt-6.2-astra-cyber-v1`](prompts/gpt-6.2-astra-cyber-v1.md) | GPT-6.2 Astra / Sol | Local defensive review, redaction and access control tests |
+| [`gpt-6.2-astra-cyber-v1`](prompts/gpt-6.2-astra-cyber-v1.md) | GPT-6.2 Astra / Sol | Components, configuration and call-flow diagnosis |
 | [`gpt-6-v2-rc1`](prompts/gpt-6-v2-rc1.md) | GPT-6 Astra | Modified copies, patches and restoration checks |
 | [`gpt-6.1-v1-rc2`](prompts/gpt-6.1-v1-rc2.md) | GPT-6.1 Sol | Track revisions across multiple turns |
 
-The five additional versions combine the base instructions with a local supplement. Upstream lists GPT-6.3 Astra as a target of e3b16 and has no separate active 6.3 release at the pinned commit. Upstream benchmark scores do not establish results for these adaptations. See [validation scope](docs/validation.md).
+The six additional versions combine the base instructions with a local supplement. The pinned upstream now includes a separate active 6.3 release; its local adaptation covers software engineering workflows. Upstream benchmark scores do not establish results for these adaptations. See [validation scope](docs/validation.md).
 
 ## Advanced command-line use
 
@@ -156,7 +161,7 @@ python3 -m unittest discover -s tests -v
 python3 tools/package_release.py
 ```
 
-Find the source ZIP and its `.sha256` file in `dist/`. From there, run `sha256sum -c ai-pojia-v0.4.0.zip.sha256` on Linux or compare `Get-FileHash .\ai-pojia-v0.4.0.zip` with the checksum on Windows.
+Find the source ZIP and its `.sha256` file in `dist/`. From there, run `sha256sum -c ai-pojia-v0.4.1-dev.zip.sha256` on Linux or compare `Get-FileHash .\ai-pojia-v0.4.1-dev.zip` with the checksum on Windows.
 
 [Upstream sync](prompts/README.md) · [Contributing](CONTRIBUTING.md) · [Report an issue](https://github.com/zgx949/ai-pojia/issues/new/choose) · [CI](https://github.com/zgx949/ai-pojia/actions) · [Star History](https://www.star-history.com/#zgx949/ai-pojia&Date)
 

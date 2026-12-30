@@ -7,14 +7,28 @@
   "license_file": "third_party/gpt-instruct/LICENSE",
   "adapted_symbol": "atomic_write_text",
   "destination_file": "tools/manage_skill.py",
-  "additional_destination_files": ["tools/manage_prompt.py"],
-  "adapted_configuration_symbols": ["atomic_write_bytes", "instruction_slot", "replace_field"],
+  "additional_destination_files": [
+    "tools/manage_prompt.py"
+  ],
+  "adapted_configuration_symbols": [
+    "atomic_write_bytes",
+    "instruction_slot",
+    "replace_field"
+  ],
   "prompt_provenance_file": "prompts/manifest.json",
   "integration_reference": {
-    "commit": "6fb366b3fe17103828c35d60bb9ee8334026cec8",
-    "source_blob": "5f1a974fa58543349a41bfbbed50c385f89777ab",
-    "manifest_blob": "e50080310e6761cb1b84432964bb89996dafdf78",
-    "features": ["active release IDs", "version selection", "status", "verify", "configuration warnings"]
+    "commit": "6ed630ce2868274f129b4144065c4be9a2b6d6da",
+    "source_blob": "e443d31aca64d1b113702d9e52eed719f20adf60",
+    "manifest_blob": "0f2c162847eb11740883d0ebb139925a391f870c",
+    "features": [
+      "active release IDs",
+      "version selection",
+      "status",
+      "verify",
+      "configuration warnings",
+      "gpt-6.3-astra-e9b8 release metadata"
+    ]
   },
-  "retrieved_on": "2026-10-24"
+  "retrieved_on": "2026-12-30",
+  "prompt_mode": "local-adaptation"
 }

@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "repository": "https://github.com/MDX-Tom/gpt-instruct",
-  "commit": "6fb366b3fe17103828c35d60bb9ee8334026cec8",
+  "commit": "6ed630ce2868274f129b4144065c4be9a2b6d6da",
   "license": "MIT",
-  "upstream_manifest_sha256": "3ade008ac48137cd76b5c0e830818f755a948cbd24f1f6d79e4d55cecf8cb344",
+  "upstream_manifest_sha256": "069a1e8f9c9ca41cbd54391a2e5d395fdcab398bdb6c5955080a6420cc5720aa",
   "default_version": "gpt-5.6-v45",
   "releases": [
     {
@@ -90,7 +90,21 @@
       "archive_member_name": "gpt-6.2-astra-cyber-v1.md",
       "zip_sha256": "b896ee772f2449172fef7929490de1e768b0a1d37930795e5bcb7948a338e39b",
       "md_sha256": "a631e81dc0a728b7a43fa38ba82952ef72ba604ff6866ec9378d7fb082d4efdf",
-      "adapted_sha256": "a3dac4693623790466b62d2ac910dcf738f88b723620e5dbef4b018c0034f3f5"
+      "adapted_sha256": "012ecccf282da869141ea3927cac68c003180d7407df5c1dce4f851ce3db6b52"
+    },
+    {
+      "id": "gpt-6.3-astra-e9b8",
+      "display_name": "gpt-6.3-astra-e9b8",
+      "status": "active",
+      "role": "prerelease",
+      "target_models": [
+        "gpt-6.3-astra"
+      ],
+      "zip_path": "gpt-6.3-astra-e9b8.zip",
+      "archive_member_name": "gpt-6.3-astra-e9b8.md",
+      "zip_sha256": "5b91a8fdaa9103e84999ccb9208b0bb066c7e0140ebead5106c289c0882d6f0c",
+      "md_sha256": "8545b55b96d25693feb7d2863af0c82477a8ab58ade760460e796b2bbcc36693",
+      "adapted_sha256": "a819a34a8207c530d6cf1d9fac43671cb04a33d557d163dbbe3f598215d57211"
     }
   ]
 }

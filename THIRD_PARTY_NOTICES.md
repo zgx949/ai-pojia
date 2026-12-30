@@ -22,3 +22,7 @@ v0.3.0 核对的上游版本为 [`6fb366b3fe17103828c35d60bb9ee8334026cec8`](htt
 - v0.3.0 参考[新版部署脚本](https://github.com/MDX-Tom/gpt-instruct/blob/6fb366b3fe17103828c35d60bb9ee8334026cec8/codex-instruct.py) 的版本选择、部署状态、配置提示和校验方式，保留 AI破甲的双组件预检及旧状态兼容。原始代码出处与本次核对版本分别记录在[来源说明](third_party/gpt-instruct/source.json)。
 
 本项目的原创代码、文档和 SVG 横幅按根目录 [MIT 许可](LICENSE) 发布。
+
+## v0.4.1-dev 静态核对
+
+2026-12-30 核对上游 `6ed630ce2868274f129b4144065c4be9a2b6d6da`。7 个活跃发布项的 ZIP 与原文摘要均经离线校验。本项目继续部署本地改写内容，新增 `gpt-6.3-astra-e9b8` 的软件工程补充，专项版扩展为工程诊断。历史 v0.3.0 说明保留供追溯，当前来源以 `prompts/manifest.json` 为准。

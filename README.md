@@ -10,7 +10,7 @@
   <a href="https://github.com/zgx949/ai-pojia/stargazers"><img src="https://img.shields.io/github/stars/zgx949/ai-pojia?logo=github&amp;label=Stars" alt="GitHub Stars"></a>
   <a href="https://github.com/zgx949/ai-pojia/actions/workflows/ci.yml"><img src="https://github.com/zgx949/ai-pojia/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="https://github.com/zgx949/ai-pojia/releases/tag/v0.4.0"><img src="https://img.shields.io/badge/ai--pojia-v0.4.0-0f766e" alt="ai-pojia v0.4.0"></a>
-  <a href="prompts/manifest.json"><img src="https://img.shields.io/badge/gpt--instruct-6fb366b-365c85" alt="gpt-instruct 6fb366b"></a>
+  <a href="prompts/manifest.json"><img src="https://img.shields.io/badge/gpt--instruct-6ed630c-365c85" alt="gpt-instruct 6ed630c"></a>
   <a href="#命令行进阶"><img src="https://img.shields.io/badge/CLI-Python%203.9%2B-3776AB?logo=python&amp;logoColor=white" alt="命令行需要 Python 3.9+"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-d69a32" alt="MIT"></a>
 </p>
@@ -20,11 +20,19 @@
 <h1>AI破甲 · ai-pojia</h1>
 
 <p><strong>一个桌面开关，同时开启或关闭 Codex 提示词和配套 Skill。</strong></p>
-<p>用 <code>$ai-pojia</code> 让 Codex 在副本上修改你的测试程序，保留原件、差异和验证记录。</p>
+<p>用 <code>$ai-pojia</code> 检查本地工程、追踪调用链并交付源码、接口与验证步骤。</p>
 
 <a href="#快速开始">下载桌面版</a> · <a href="#版本选择">版本选择</a> · <a href="#命令行进阶">命令行</a> · <a href="#检查与恢复">检查与恢复</a> · <a href="CHANGELOG.md">更新日志</a>
 
 </div>
+
+## 当前源码修订
+
+本目录为 **v0.4.1-dev 本地源码修订**，尚未发布新的桌面程序。下方 v0.4.0 下载链接对应旧版，不包含本次修复。请在本目录使用源码入口，静态审计、接口和验收命令见[工程审计](docs/engineering-audit.md)与[接口清单](docs/interfaces.md)。
+
+- 上游固定到 `6ed630c`，包含 7 个发布项；实际部署内容是本项目改写版。
+- 桌面显示“已配置”；识别到默认 profile 覆盖路径时显示“配置被覆盖”。
+- `python install.py --doctor --profile NAME --json` 可静态检查启动时选用的命名 profile。`--verify` 遇到已确认的指令路径覆盖会失败。
 
 ## 快速开始
 
@@ -60,18 +68,19 @@
 
 ## 版本选择
 
-AI破甲根据 [gpt-instruct 的固定提交](https://github.com/MDX-Tom/gpt-instruct/tree/6fb366b3fe17103828c35d60bb9ee8334026cec8) 提供 6 个本地改写版本。表中的模型名来自上游清单。点击版本 ID 可查看对应指令。
+AI破甲根据 [gpt-instruct 的固定提交](https://github.com/MDX-Tom/gpt-instruct/tree/6ed630ce2868274f129b4144065c4be9a2b6d6da) 提供 7 个本地改写版本。表中的模型名来自上游清单。点击版本 ID 可查看对应指令。
 
 | 版本 ID | 上游目标模型 | 本项目的使用场景 |
 | --- | --- | --- |
 | [`gpt-5.6-v45`](prompts/ai-pojia.md) | GPT-5.6 Sol | **默认**，通用执行与原件保护 |
 | [`gpt-6.2-astra-e3b16`](prompts/gpt-6.2-astra-e3b16.md) | GPT-6.2 / 6.3 Astra | 文件回读、格式与摘要校验 |
+| [`gpt-6.3-astra-e9b8`](prompts/gpt-6.3-astra-e9b8.md) | GPT-6.3 Astra | 调用链、配置解析与完整交付 |
 | [`gpt-6.2-sol-e3b17`](prompts/gpt-6.2-sol-e3b17.md) | GPT-6.2 Sol | 对照测试、回归与恢复 |
-| [`gpt-6.2-astra-cyber-v1`](prompts/gpt-6.2-astra-cyber-v1.md) | GPT-6.2 Astra / Sol | 本地防御性维护、脱敏和权限回归 |
+| [`gpt-6.2-astra-cyber-v1`](prompts/gpt-6.2-astra-cyber-v1.md) | GPT-6.2 Astra / Sol | 组件、配置和调用链诊断 |
 | [`gpt-6-v2-rc1`](prompts/gpt-6-v2-rc1.md) | GPT-6 Astra | 修改副本、补丁和复原检查 |
 | [`gpt-6.1-v1-rc2`](prompts/gpt-6.1-v1-rc2.md) | GPT-6.1 Sol | 多轮修改，追踪输入和输出版本 |
 
-默认版使用通用指令，其余五版各加一份补充文件。上游清单将 GPT-6.3 Astra 列为 e3b16 的目标之一，尚无独立的 6.3 活跃发布包。本项目未复用上游评测成绩，详见[验证范围](docs/validation.md)。
+默认版使用通用指令，其余六版各加一份补充文件。现已加入上游独立的 6.3 活跃发布项，本地内容按软件工程工作流改写。本项目未复用上游评测成绩，详见[验证范围](docs/validation.md)。
 
 ## 命令行进阶
 
@@ -156,7 +165,7 @@ python3 -m unittest discover -s tests -v
 python3 tools/package_release.py
 ```
 
-源码 ZIP 与同名 `.sha256` 文件输出到 `dist/`。Linux 可在该目录运行 `sha256sum -c ai-pojia-v0.4.0.zip.sha256`。Windows 可用 `Get-FileHash .\ai-pojia-v0.4.0.zip` 对照摘要。
+源码 ZIP 与同名 `.sha256` 文件输出到 `dist/`。Linux 可在该目录运行 `sha256sum -c ai-pojia-v0.4.1-dev.zip.sha256`。Windows 可用 `Get-FileHash .\ai-pojia-v0.4.1-dev.zip` 对照摘要。
 
 [同步上游](prompts/README.md) · [贡献指南](CONTRIBUTING.md) · [报告问题](https://github.com/zgx949/ai-pojia/issues/new/choose) · [自动化检查](https://github.com/zgx949/ai-pojia/actions) · [Star History](https://www.star-history.com/#zgx949/ai-pojia&Date)
 

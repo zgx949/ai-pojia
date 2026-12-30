@@ -20,7 +20,8 @@ from tools.profiles import ROOT, load_profiles
 
 STATUS = {
     "off": ("未开启", "Off"),
-    "on": ("已开启", "On"),
+    "on": ("已配置", "Configured"),
+    "attention": ("配置被覆盖", "Overridden"),
     "partial": ("部分开启", "Partly enabled"),
     "conflict": ("需要检查", "Check settings"),
 }
@@ -36,7 +37,8 @@ TITLES = {
     "gpt-6.1-v1-rc2": ("多轮修改", "Revisions"),
     "gpt-6.2-astra-e3b16": ("产物核验", "Artifacts"),
     "gpt-6.2-sol-e3b17": ("回归测试", "Regression"),
-    "gpt-6.2-astra-cyber-v1": ("防御性维护", "Defensive review"),
+    "gpt-6.2-astra-cyber-v1": ("工程诊断", "Engineering review"),
+    "gpt-6.3-astra-e9b8": ("调用链与交付", "Call flows and delivery"),
 }
 
 
@@ -49,6 +51,8 @@ def tk_image(image) -> tk.PhotoImage:
 
 def component_mark(report: dict) -> str:
     if report["status"] == "installed":
+        if report.get("effective_reference_matches") is False:
+            return "error"
         return "update" if report.get("update_available") else "ready"
     return "missing" if report["status"] == "missing" else "error"
 
@@ -152,7 +156,8 @@ class SwitchWindow:
                    32, "#ffffff", True)
         hint = {
             "off": ("开启将替换 Codex 内置指令并安装 Skill", "Replace built-in instructions and install the Skill."),
-            "on": ("关闭将恢复原指令，并归档 Skill", "Switch off to restore instructions and archive the Skill."),
+            "on": ("本地配置已完成；新会话采用后可使用", "Files configured. Start a new Codex session."),
+            "attention": ("当前 profile 使用另一指令路径，点击配置提示", "The selected profile uses another instruction file."),
             "partial": ("点击开关，选择补全安装或恢复原配置", "Choose to complete setup or restore the original."),
             "conflict": ("点击查看详情，已保留本地文件", "Review details. Local edits are protected."),
         }
@@ -177,7 +182,7 @@ class SwitchWindow:
         if state == "conflict":
             footer = t("查看详情与恢复选项", "Review and restore")
             self.actions["details"] = ((312, 460, 537, 498), self.conflict)
-        elif report["update_available"] and state == "on":
+        elif report["update_available"] and state in ("on", "attention"):
             footer = t("有可用更新，点击应用", "Update installed files")
             self.actions["update"] = ((312, 460, 537, 498), lambda: self.apply(self.selected))
         elif report["prompt"].get("warnings"):
@@ -256,7 +261,7 @@ class SwitchWindow:
         menu.tk_popup(self.canvas.winfo_rootx()+self.px(150), self.canvas.winfo_rooty()+self.px(313))
 
     def choose(self, version):
-        if self.report["state"] == "on":
+        if self.report["state"] in ("on", "attention"):
             self.apply(version)
         else:
             self.selected = version
@@ -287,7 +292,8 @@ class SwitchWindow:
         error = None
         try:
             new = self.service.enable(version) if version else self.service.disable()
-            if new["state"] != ("on" if version else "off") or (version and new["update_available"]):
+            expected = ("on", "attention") if version else ("off",)
+            if new["state"] not in expected or (version and new["update_available"]):
                 raise DesktopError(self.tr("状态校验失败，请刷新并检查安装目录。", "Check the target folders and refresh."))
             self.prefs.version = version or self.selected
             self.selected = self.prefs.version
