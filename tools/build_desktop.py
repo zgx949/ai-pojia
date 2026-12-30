@@ -96,6 +96,9 @@ def build() -> Path:
         destination = output / artifact.name
         shutil.copy2(artifact, destination)
     print(destination.name, destination.stat().st_size, "bytes", hashlib.sha256(destination.read_bytes()).hexdigest())
+    destination.with_name(destination.name + ".sha256").write_bytes(
+        f"{hashlib.sha256(destination.read_bytes()).hexdigest()}  {destination.name}\n".encode("ascii")
+    )
     return destination
 
 

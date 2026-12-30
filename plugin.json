@@ -1,8 +1,8 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "ai-pojia",
-  "version": "0.4.1-dev",
-  "description": "管理 Codex 本地工程指令与 Skill，静态诊断配置覆盖，交付源码、接口和验证步骤。",
+  "version": "0.5.0",
+  "description": "桌面管理 Codex 指令与 Skill，内置上游版本快照、配置诊断和一键恢复。",
   "author": {
     "name": "左手",
     "url": "https://github.com/zgx949"

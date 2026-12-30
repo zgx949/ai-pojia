@@ -42,6 +42,8 @@ def _resolve_directory(value: object, label: str) -> Path:
     text = str(value)
     if not text.strip():
         raise DesktopError(f"{label}目录为空，请检查目录设置。")
+    if text.startswith("~") and text != "~" and not text.startswith(("~/", "~\\")):
+        raise DesktopError(f"{label}目录请使用当前用户的 ~ 或绝对路径。")
     try:
         path = Path(text).expanduser()
     except RuntimeError as error:

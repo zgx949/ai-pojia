@@ -1,4 +1,4 @@
-"""Read the offline release manifest and assemble reviewed local instructions."""
+"""Validate and load offline upstream snapshots or legacy local adaptations."""
 
 from __future__ import annotations
 
@@ -42,9 +42,15 @@ def read_file(path: Path) -> bytes:
     return data
 
 
-def compose(version: str) -> bytes:
+def compose(version: str, manifest: dict | None = None) -> bytes:
     if not isinstance(version, str) or not VERSION.fullmatch(version):
         raise ValueError("无效的提示词版本 ID")
+    if manifest is None:
+        manifest = json.loads(read_file(MANIFEST))
+    if manifest.get("schema_version") == 2:
+        if is_link(PROMPTS):
+            raise ValueError("提示词目录不能是链接")
+        return read_file(PROMPTS / "upstream" / f"{version}.md")
     base = read_file(PROMPTS / "ai-pojia.md")
     if version == BASE_VERSION:
         return base
@@ -58,18 +64,21 @@ def load_profiles() -> tuple[dict[str, Any], dict[str, bytes]]:
 
 
 def validate_manifest(manifest: dict) -> dict[str, bytes]:
-    if (not isinstance(manifest, dict) or manifest.get("schema_version") != 1
+    if (not isinstance(manifest, dict) or manifest.get("schema_version") not in (1, 2)
             or not isinstance(manifest.get("releases"), list)
             or not isinstance(manifest.get("default_version"), str)
             or not DIGEST.fullmatch(str(manifest.get("upstream_manifest_sha256")))
             or not re.fullmatch(r"[0-9a-f]{40}", str(manifest.get("commit")))):
         raise ValueError("无效的提示词清单")
+    snapshot = manifest["schema_version"] == 2
+    if snapshot and manifest.get("content_format") != "upstream-snapshot-v1":
+        raise ValueError("不支持的上游快照格式")
     profiles = {}
     for release in manifest["releases"]:
         if not isinstance(release, dict):
             raise ValueError("无效的版本记录")
         version = release.get("id")
-        data = compose(version)
+        data = compose(version, manifest)
         if (version in profiles or release.get("status") != "active"
                 or not isinstance(release.get("target_models"), list) or not release["target_models"]
                 or not all(isinstance(model, str) and VERSION.fullmatch(model)
@@ -77,7 +86,16 @@ def validate_manifest(manifest: dict) -> dict[str, bytes]:
                 or not all(DIGEST.fullmatch(str(release.get(key)))
                            for key in ("zip_sha256", "md_sha256"))):
             raise ValueError(f"重复或无效的版本记录: {version}")
-        if hashlib.sha256(data).hexdigest() != release.get("adapted_sha256"):
+        hash_key = "deployed_sha256" if snapshot else "adapted_sha256"
+        if snapshot:
+            kind = release.get("content_kind")
+            omissions = release.get("review_omissions")
+            if (kind not in ("upstream", "reviewed-upstream") or not isinstance(omissions, list)
+                    or not all(isinstance(item, str) and item for item in omissions)
+                    or (kind == "upstream" and (omissions or release.get(hash_key) != release["md_sha256"]))
+                    or (kind == "reviewed-upstream" and not omissions)):
+                raise ValueError(f"无效的快照来源记录: {version}")
+        if hashlib.sha256(data).hexdigest() != release.get(hash_key):
             raise ValueError(f"提示词 SHA-256 与清单不符: {version}")
         profiles[version] = data
     if BASE_VERSION not in profiles or manifest.get("default_version") not in profiles:

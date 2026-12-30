@@ -30,5 +30,8 @@
     ]
   },
   "retrieved_on": "2026-12-30",
-  "prompt_mode": "local-adaptation"
+  "prompt_mode": "upstream-snapshot-v1",
+  "snapshot_manifest_schema": 2,
+  "verbatim_releases": 5,
+  "reviewed_releases": 2
 }

@@ -1,40 +1,45 @@
-# 内置指令与上游同步
+# 上游提示词快照
 
-[版本清单](manifest.json) 是安装器的离线输入，取代 v0.2.0 的 `prompts/source.json`。每条记录保留上游版本 ID、目标模型、ZIP 与原文 SHA-256，并额外记录本项目实际部署内容的 `adapted_sha256`。清单里的 `commit` 和 `upstream_manifest_sha256` 标识此次核对的上游快照。
+v0.5.0 使用清单 schema 2，实际部署 `upstream/<版本ID>.md` 的完整字节。固定上游提交为 `6ed630ce2868274f129b4144065c4be9a2b6d6da`，核对日期 2026-12-30，覆盖 7 个活跃发布项。上游 9 个历史发布项保留其上游历史身份，不加入活跃安装列表。
 
-## 安装时发生什么
+## 来源与差异
 
-- 默认的 `gpt-5.6-v45` 直接使用 [ai-pojia.md](ai-pojia.md)。其他版本使用相同的通用指令，去掉结尾换行后追加两个 LF 和 `<版本 ID>.md` 的完整内容。仓库统一使用 UTF-8 和 LF。
-- `python3 install.py --list-versions --json` 校验所有本地版本并输出清单。安装不下载文件，也不执行上游脚本。原始 ZIP 的摘要仅在维护者同步上游时校验。
-- `--status --json` 的 `components.prompt.source_files` 列出组成文件，`source_sha256` 对应合成后的字节。安装记录包含选中的版本和摘要。旧状态按 v45 处理。显式选择另一个版本不会替换最初备份。
-- `--verify` 要求本地清单校验通过，指令与 Skill 都已安装且与当前源码一致。指定或默认 profile 覆盖指令路径时，Python 3.11+ 下校验失败。结果只反映本地状态。安装器不会调用模型，无法确认某个会话采用了哪个 profile 或判断任务表现。
+| 字段 | 含义 |
+| --- | --- |
+| `zip_sha256` | 上游原始 ZIP 摘要 |
+| `md_sha256` | 包内原始 Markdown 摘要 |
+| `deployed_sha256` | 本项目实际安装字节摘要 |
+| `content_kind=upstream` | 部署字节与上游原文一致，5 项 |
+| `content_kind=reviewed-upstream` | 存在明确记录的移除，2 项 |
+| `review_omissions` | 对应移除说明；原文项为空列表 |
 
-## 维护者同步流程
+两处差异分别为 cyber-v1 的一段签名校验绕过示例、e9b8 的一段与工程任务无关的露骨内容指令。其余字节保留，包括上游原始换行和文本编码。同步工具校验 ZIP、成员名、大小和原文摘要后，按明确规则形成部署文件。新 ID 或上述段落边界变化会报错，要求先检查源文件。
 
-在 ai-pojia 仓库根目录操作。建议把上游放到相邻目录，固定在要审核的提交上。下面的例子复核当前清单。
+旧的 `ai-pojia.md` 及根目录 `<版本ID>.md` 是早期本地工程改写，保留用于追溯。schema 2 不会把它们拼接到上游快照中。schema 1 读取兼容仍保留用于旧测试包和升级验证。
+
+## 同步方法
+
+只读取公开 Git 对象和 ZIP 数据，不执行上游 Python、安装器或评测脚本。固定在审核过的提交后执行：
 
 ```bash
 git clone --filter=blob:none --no-checkout https://github.com/MDX-Tom/gpt-instruct.git ../gpt-instruct
 git -C ../gpt-instruct checkout --detach 6ed630ce2868274f129b4144065c4be9a2b6d6da
-python3 tools/sync_upstream.py ../gpt-instruct
+python tools/sync_upstream.py ../gpt-instruct
 ```
 
-更新时先用 `git -C ../gpt-instruct fetch origin` 获取提交，检查发布清单和许可证，再将上游检出到已审核的提交。工具读取 Git 中 HEAD 的文件，忽略未提交的工作区修改。部分克隆首次读取 Git 对象时可能需要联网。
-
-1. 比较活跃发布的 ID、用途、原文和摘要，审核各本地改写。新增 ID 需要同名的本地补充文件。若默认版或清单格式改变，先复核 `tools/profiles.py` 与同步脚本。
-2. 运行下列命令。脚本在内存中核对每个活跃 ZIP、成员名、长度、原文摘要和本地改写，全部通过后原子替换清单。默认不加 `--write` 只检查差异。
-3. 检查 Git 差异、打包白名单、双语版本表、更新日志和第三方声明。新增或下架版本时同步调整测试。不要将上游 ZIP 或模型评测日志打进发布包。
+更新到新的已审核提交时：
 
 ```bash
-python3 tools/sync_upstream.py ../gpt-instruct --write
-python3 tools/sync_upstream.py ../gpt-instruct
-git diff -- prompts
-python3 -m unittest discover -s tests -v
-python3 tools/package_release.py
+git -C ../gpt-instruct fetch origin
+# 检出已审核的新提交，阅读发布清单、许可与内容差异
+python tools/sync_upstream.py ../gpt-instruct --write
+python tools/sync_upstream.py ../gpt-instruct
+python -B -m unittest discover -s tests -v
+python tools/package_release.py
 ```
 
-## 适配边界
+`--write` 先校验所有来源数据，再更新快照文件，最后提交清单文件。后续校验失败时恢复本次写入前的快照。发布包包含部署文本、许可、来源和摘要，不包含上游脚本或原始 ZIP。`.gitattributes` 为 `prompts/upstream/*.md` 禁用换行转换，避免 Windows checkout 改变摘要。
 
-保留上游的任务连续性、修改副本、差异、运行记录、产物回读和恢复验证。改写版遵循真实授权范围，未移植强制取消拒答、将任意真实对象视为虚构环境或其他与本地任务无关的指令。专项版现覆盖组件、配置和调用链等本地软件工程任务。新增 6.3 版提取任务连续性、正常入口、失败恢复和交付核验等工程要点，原文的其他用途指令未部署。上游交互菜单、自定义 ZIP 导入、整份配置快照恢复与模型评测工具链不在此安装器中。
+安装、版本列表和状态检查离线执行。`--verify` 只验证文件和已知配置覆盖；客户端会话加载和模型任务效果需分别实测。这里不继承上游评测分数。
 
-详见[第三方声明](../THIRD_PARTY_NOTICES.md)与[验证范围](../docs/validation.md)。
+[版本清单](manifest.json) · [第三方声明](../THIRD_PARTY_NOTICES.md) · [自动化维护](../docs/maintaining.md)

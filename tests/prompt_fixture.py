@@ -13,6 +13,8 @@ def write_release(source: Path, text: str) -> None:
     data = text.encode("utf-8")
     source.write_bytes(data)
     manifest = json.loads((root / "prompts/manifest.json").read_bytes())
+    manifest["schema_version"] = 1
+    manifest.pop("content_format", None)
     release = next(item for item in manifest["releases"] if item["id"] == manifest["default_version"])
     release["adapted_sha256"] = sha256(data).hexdigest()
     manifest["releases"] = [release]

@@ -33,8 +33,8 @@
 | `DesktopService.disable()` | 恢复配置并归档 Skill，返回当前状态 |
 | `manage_prompt.doctor(root, profile=None)` | 校验管理状态与源文件，返回配置诊断 |
 | `manage_prompt.configuration_diagnostics(text, root, target_models, profile=None)` | 解析调用方提供的 TOML 文本，只比较路径和模型；不打开引用文件 |
-| `profiles.load_profiles()` | 返回 `(manifest, {version: combined_bytes})`，验证每个活跃本地版本的 SHA-256 |
-| `profiles.compose(version)` | 默认版为通用文件，其他版本为通用内容去末尾 LF、两个 LF、补充文件 |
+| `profiles.load_profiles()` | 返回 `(manifest, {version: deployed_bytes})`，验证每个活跃部署快照的 SHA-256 |
+| `profiles.compose(version)` | schema 2 直接读取对应 upstream 文件；兼容 schema 1 的通用文件与版本补充组合 |
 
 桌面 `state` 为 `off`（组件均缺失）、`on`（组件已配置）、`partial`（单组件）、`conflict`（文件或管理错误）、`attention`（组件已安装但静态发现 profile 路径覆盖）。`on` 不表示实际会话加载已验证。
 
@@ -57,10 +57,10 @@
 
 | 路径 | 作用 |
 | --- | --- |
-| `prompts/manifest.json` | 离线版本、固定上游提交、原始和本地组合摘要 |
-| `prompts/ai-pojia.md`、`prompts/<ID>.md` | 实际安装的本地改写文本 |
+| `prompts/manifest.json` | 离线版本、固定上游提交、原始和部署快照摘要 |
+| `prompts/upstream/<ID>.md` | 实际安装的上游快照文本，来源差异记录在清单 |
 | `<codex-dir>/config.toml` | 只管理顶层 `model_instructions_file`；保留其他字段 |
-| `<codex-dir>/ai-pojia-instructions.md` | 组合后部署的提示词 |
+| `<codex-dir>/ai-pojia-instructions.md` | 最终部署的提示词 |
 | `<codex-dir>/.ai-pojia-prompt-state.json` | 版本、摘要、原字段与恢复信息 |
 | `<codex-dir>/.ai-pojia-prompt-backups/` | 操作前备份 |
 | `<skills-dir>/ai-pojia/` | 安装后的 Skill 文件与管理状态 |

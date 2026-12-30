@@ -322,13 +322,17 @@ def select_profile(state: Optional[dict], requested: Optional[str] = None) -> tu
     selected = requested if requested is not None else installed or manifest["default_version"]
     if selected not in profiles:
         raise PromptError("无此提示词版本，请用 --list-versions 查看并显式选择可用版本。")
+    release = next(item for item in manifest["releases"] if item["id"] == selected)
     metadata = {
         "version": selected, "source_sha256": digest(profiles[selected]),
         "upstream_commit": manifest["commit"], "verified_versions": len(profiles),
         "source_files": [str(PROMPTS / "ai-pojia.md")],
-        "target_models": next(item["target_models"] for item in manifest["releases"] if item["id"] == selected),
+        "target_models": release["target_models"],
+        "content_kind": release.get("content_kind", "local-adaptation"),
     }
-    if selected != BASE_VERSION:
+    if manifest["schema_version"] == 2:
+        metadata["source_files"] = [str(PROMPTS / "upstream" / f"{selected}.md")]
+    elif selected != BASE_VERSION:
         metadata["source_files"].append(str(PROMPTS / f"{selected}.md"))
     return metadata, profiles[selected]
 
@@ -517,7 +521,7 @@ def doctor(root: Path, profile: Optional[str] = None) -> Dict[str, Any]:
     info, source = select_profile(state)
     status = result("doctor", root)
     config = read_regular(root / "config.toml") or b""
-    status.update(source=str(PROMPTS / "ai-pojia.md"), python=sys.version.split()[0],
+    status.update(source=info["source_files"][0], python=sys.version.split()[0],
                   verification="configuration-only", warnings=config_warnings(config.decode("utf-8")), **info)
     diagnostics = configuration_diagnostics(config.decode("utf-8"), root, info["target_models"], profile)
     status["warnings"].extend(diagnostics.pop("diagnostic_warnings"))

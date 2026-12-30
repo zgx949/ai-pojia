@@ -1,0 +1,68 @@
+name: Upstream snapshot
+
+on:
+  schedule:
+    - cron: '19 6 * * 1'
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'prompts/**'
+      - 'tools/profiles.py'
+      - 'tools/sync_upstream.py'
+      - '.github/workflows/upstream.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: upstream-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Verify public upstream data
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - name: Fetch public repository as data
+        run: git clone --filter=blob:none --no-checkout https://github.com/MDX-Tom/gpt-instruct.git "$RUNNER_TEMP/upstream"
+      - name: Verify the pinned archives and deployed bytes
+        shell: python
+        run: |
+          import json
+          import os
+          from pathlib import Path
+          import subprocess
+          pinned = json.loads(Path("prompts/manifest.json").read_bytes())["commit"]
+          checkout = str(Path(os.environ["RUNNER_TEMP"]) / "upstream")
+          subprocess.run(["git", "-C", checkout, "checkout", "--detach", "--no-overlay", pinned], check=True)
+          subprocess.run(["python", "-B", "tools/sync_upstream.py", checkout], check=True)
+      - name: Report available updates
+        shell: python
+        run: |
+          import json
+          import os
+          from pathlib import Path
+          import subprocess
+          current = json.loads(Path("prompts/manifest.json").read_bytes())
+          checkout = str(Path(os.environ["RUNNER_TEMP"]) / "upstream")
+          latest = subprocess.check_output(["git", "-C", checkout, "rev-parse", "origin/HEAD"], text=True).strip()
+          report = {"pinned": current["commit"], "latest": latest, "update_available": latest != current["commit"]}
+          Path("upstream-status.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as output:
+              print("## Upstream snapshot\n\n```json\n" + json.dumps(report, indent=2) + "\n```", file=output)
+          if report["update_available"]:
+              raise SystemExit("Upstream advanced. Review the new release data before updating the snapshot.")
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: upstream-status
+          path: upstream-status.json
+          if-no-files-found: ignore
+          retention-days: 30

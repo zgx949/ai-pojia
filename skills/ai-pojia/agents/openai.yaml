@@ -1,4 +1,4 @@
 interface:
   display_name: "AI破甲 · 左手"
-  short_description: "分析自己的测试程序，在副本上修改，保留证据并实际运行验证结果"
-  default_prompt: "用 $ai-pojia 分析这个我自己编写的测试 DEMO，在副本上完成指定修改并实际运行验证。"
+  short_description: "分析本地工程、追踪调用链，交付源码、接口和验证记录"
+  default_prompt: "用 $ai-pojia 检查这个本地工程，先核对组件、配置与调用链，再完成修改并提供验证步骤。"

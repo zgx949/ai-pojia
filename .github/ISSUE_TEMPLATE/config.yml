@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Installation and desktop walkthrough
+    url: https://github.com/zgx949/ai-pojia#readme
+    about: Download, configure, switch profiles, and restore settings.
+  - name: Report a security issue privately
+    url: https://github.com/zgx949/ai-pojia/security/policy
+    about: Read the private reporting instructions before sharing sensitive details.

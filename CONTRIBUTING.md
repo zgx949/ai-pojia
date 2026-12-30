@@ -34,7 +34,7 @@ python tools/build_desktop.py
 
 运行 `python desktop.py` 可打开窗口。默认使用当前用户的 Codex 目录，调试时请先设置临时 `CODEX_HOME`，并检查窗口中的「目录设置」。`--smoke-test` 忽略个人偏好，在临时目录内开启、切换版本并关闭，检查原配置是否恢复。Linux 需要图形桌面或 Xvfb。
 
-打包脚本只生成当前系统和 CPU 架构的文件，并启动打包后的程序自检。macOS 与 Linux 会先解压再自检。PR 上的 [Desktop 工作流](https://github.com/zgx949/ai-pojia/actions/workflows/desktop.yml) 生成五个平台的测试包。推送与 `plugin.json` 版本一致的 `v*` 标签会在五个构建成功后发布公开 Release，并附 `SHA256SUMS`。工作流保留已有发布。
+打包脚本只生成当前系统和 CPU 架构的文件，并启动打包后的程序自检。macOS 与 Linux 会先解压再自检。PR 上的 [Desktop 工作流](https://github.com/zgx949/ai-pojia/actions/workflows/desktop.yml) 生成五个平台的测试包。推送与 `plugin.json` 版本一致的 `v*` 标签会在静态检查、四组单测、源码包和五个桌面构建成功后发布统一 Release，并附 `SHA256SUMS`。已有发布不会覆盖。
 
 ## 提交改动
 
@@ -42,3 +42,7 @@ python tools/build_desktop.py
 - 修改命令或默认行为时，同步更新中英文 README。更新上游内容时，记录固定提交、来源摘要和本项目改动，保留原许可与署名。
 - 增删发布文件时，检查 [打包清单](tools/package_release.py) 并运行 `python3 tools/package_release.py`，确认生成的 ZIP 包含运行所需文件。
 - 在 PR 中写明改动原因、验证命令、结果和未覆盖的环境。请勿提交真实配置、凭据、备份或个人测试数据。
+
+## 自动化维护
+
+完整源码布局、检查命令、发布门禁和上游更新流程见 [维护手册](docs/maintaining.md)。静态检查依赖在 `requirements-dev.txt`，运行 `python -m ruff check .` 与 `python tools/check_project.py`。

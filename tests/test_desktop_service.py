@@ -225,7 +225,7 @@ class DesktopServiceTest(unittest.TestCase):
                         DesktopService(Path(bad))
                     with self.assertRaises(DesktopError):
                         DesktopService(self.home, Path(bad))
-        self.assertFalse((self.root / "   ").exists())
+        self.assertNotIn("   ", [path.name for path in self.root.iterdir()])
         self.assertFalse((self.root / "relative").exists())
 
 

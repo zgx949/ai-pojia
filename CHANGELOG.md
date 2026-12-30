@@ -1,5 +1,15 @@
 # 更新日志
 
+## 0.5.0 · 桌面教程与完整 CI/CD
+
+- 首页改为桌面优先的五步图文教程，使用新版窗口真实截图；CLI 作为 Linux 与故障兜底。
+- 覆盖上游 7 个活跃发布项，schema 2 按部署字节校验；5 项原文、2 项记录明确移除，保留来源和摘要。
+- 桌面版本菜单标明原文或适配，支持配置覆盖诊断和一键恢复。
+- 纳入桌面路径、配置目录环境变量与构建平台校验修复，补齐 Windows 差异回归。
+- CI 加入 Ruff、项目检查、actionlint、四组 OS/Python 单测和五平台源码/成品自检。
+- 标签发布统一等待源码包与五个桌面包通过，核对独立摘要，再发布 SHA256SUMS。
+- 源码 ZIP 包含桌面代码、测试、工作流及维护文档；增加 Dependabot 与定时上游检查。
+
 ## 0.4.1-dev · 2026-12-30 · 本地源码修订
 
 - 静态同步上游 `6ed630c` 的 7 个活跃发布项，新增 6.3 工程指令改写。
@@ -10,7 +20,7 @@
 
 ## [0.4.0](https://github.com/zgx949/ai-pojia/releases/tag/v0.4.0) · 桌面开关正式版
 
-- 新增[桌面版下载](README.md#快速开始)。Windows x64 提供单个 EXE，macOS 提供 Apple 芯片和 Intel 两种应用 ZIP，Linux 桌面提供 x64 和 ARM64 两种 TAR.GZ。桌面版无需预装 Python。
+- 新增[桌面版下载](README.md#下载桌面版)。Windows x64 提供单个 EXE，macOS 提供 Apple 芯片和 Intel 两种应用 ZIP，Linux 桌面提供 x64 和 ARM64 两种 TAR.GZ。桌面版无需预装 Python。
 - 一个开关同时管理 Codex 提示词和 `$ai-pojia` Skill。关闭窗口保留当前状态，关闭开关恢复原指令设置并归档 Skill。开启或关闭后请重启 Codex 或新开会话。
 - 支持中英文界面、刷新状态和自定义目录。可从 6 个提示词版本中选择，保留 Codex 当前模型。命令行仍支持预览、校验和单独管理 Skill。
 - Windows 和 macOS 版没有开发者签名，macOS 版未经 Apple 公证。请遵循系统提示和所在组织的安全策略。

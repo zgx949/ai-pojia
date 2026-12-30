@@ -17,6 +17,8 @@ def _config_base(env_name: str, default: Path) -> Path:
     """Ignore blank or relative base directories so settings never land in cwd."""
     value = os.getenv(env_name)
     if value and value.strip():
+        if value.startswith("~") and value != "~" and not value.startswith(("~/", "~\\")):
+            return default
         try:
             base = Path(value).expanduser()
         except RuntimeError:

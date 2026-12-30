@@ -32,13 +32,13 @@ MARKS = {
     "error": ("需检查", "Check", "#955709"),
 }
 TITLES = {
-    "gpt-5.6-v45": ("通用执行 · 默认", "General · default"),
-    "gpt-6-v2-rc1": ("副本与复原", "Patches"),
-    "gpt-6.1-v1-rc2": ("多轮修改", "Revisions"),
-    "gpt-6.2-astra-e3b16": ("产物核验", "Artifacts"),
-    "gpt-6.2-sol-e3b17": ("回归测试", "Regression"),
-    "gpt-6.2-astra-cyber-v1": ("工程诊断", "Engineering review"),
-    "gpt-6.3-astra-e9b8": ("调用链与交付", "Call flows and delivery"),
+    "gpt-5.6-v45": ("GPT-5.6 Sol · 默认", "GPT-5.6 Sol · default"),
+    "gpt-6-v2-rc1": ("GPT-6 Astra", "GPT-6 Astra"),
+    "gpt-6.1-v1-rc2": ("GPT-6.1 Sol", "GPT-6.1 Sol"),
+    "gpt-6.2-astra-e3b16": ("GPT-6.2 / 6.3 Astra", "GPT-6.2 / 6.3 Astra"),
+    "gpt-6.2-sol-e3b17": ("GPT-6.2 Sol", "GPT-6.2 Sol"),
+    "gpt-6.2-astra-cyber-v1": ("GPT-6.2 · 专项", "GPT-6.2 · specialized"),
+    "gpt-6.3-astra-e9b8": ("GPT-6.3 Astra", "GPT-6.3 Astra"),
 }
 
 
@@ -164,7 +164,7 @@ class SwitchWindow:
         self.label(49, 211, t(*hint[state]), 14, "#c7dfea", limit=460)
         self.label(81, 296, t("指令版本", "Profile"), 15, INK, True)
         self.label(472, 296, self.selected, 14, TEAL, True, "e", 300)
-        for y, title, mark in zip((357, 412), (t("执行指令", "Instructions"), "DEMO Skill"), marks):
+        for y, title, mark in zip((357, 412), (t("执行指令", "Instructions"), t("工程 Skill", "Engineering Skill")), marks):
             self.label(81, y, title, 15)
             zh, en, color = MARKS[mark]
             self.label(460, y, t(zh, en), 13, color, True, "center")
@@ -255,8 +255,10 @@ class SwitchWindow:
         self.menu = menu = tk.Menu(self.root, tearoff=False)
         for version in self.versions:
             description = t(*TITLES.get(version, ("", "")))
+            release = next(item for item in self.manifest["releases"] if item["id"] == version)
+            source = t("原文", "verbatim") if release.get("content_kind") == "upstream" else t("适配", "reviewed")
             mark = "✓  " if version == self.selected else "     "
-            menu.add_command(label=f"{mark}{version}    {description}",
+            menu.add_command(label=f"{mark}{version}    {description} · {source}",
                              command=lambda v=version: self.choose(v))
         menu.tk_popup(self.canvas.winfo_rootx()+self.px(150), self.canvas.winfo_rooty()+self.px(313))
 

@@ -4,3 +4,5 @@
 *.png binary
 *.ico binary
 *.icns binary
+# Preserve vendored upstream bytes, including their original CRLF sequences.
+prompts/upstream/*.md -text
