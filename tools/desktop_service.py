@@ -37,13 +37,41 @@ def _inspect(doctor: Callable, directory: Path) -> dict:
         return {"status": "error", "error": _message(error)}
 
 
+def _resolve_directory(value: object, label: str) -> Path:
+    """Require an absolute, resolvable directory instead of silently using cwd."""
+    text = str(value)
+    if not text.strip():
+        raise DesktopError(f"{label}目录为空，请检查目录设置。")
+    try:
+        path = Path(text).expanduser()
+    except RuntimeError as error:
+        raise DesktopError(f"{label}目录的 ~ 用户无法展开，请检查目录设置。") from None
+    if not path.is_absolute():
+        raise DesktopError(f"{label}目录必须是绝对路径或可展开的 ~ 路径，请检查目录设置。")
+    return path.absolute()
+
+
 class DesktopService:
     def __init__(self, codex_dir: Optional[Path] = None, skills_dir: Optional[Path] = None):
-        root = codex_dir or os.environ.get("CODEX_HOME") or Path.home() / ".codex"
-        self.codex_dir = Path(root).expanduser().absolute()
+        env = os.environ.get("CODEX_HOME") or ""
+        blank_env = not env.strip()
+        if codex_dir is None:
+            root = Path.home() / ".codex" if blank_env else env
+            self.codex_dir = _resolve_directory(root, "CODEX_HOME ")
+        else:
+            self.codex_dir = _resolve_directory(codex_dir, "Codex ")
         if skills_dir is None:
-            skills_dir = self.codex_dir / "skills" if codex_dir is not None else manage_skill.default_skills_dir()
-        self.skills_dir = Path(skills_dir).expanduser().absolute()
+            if codex_dir is not None:
+                skills_dir = self.codex_dir / "skills"
+            elif blank_env:
+                # A blank CODEX_HOME must not redirect the CLI's legacy-layout
+                # detection into a relative whitespace-named directory.
+                legacy = Path.home() / ".codex" / "skills"
+                skills_dir = (legacy if os.path.lexists(legacy / manage_skill.SKILL_NAME)
+                              else Path.home() / ".agents" / "skills")
+            else:
+                skills_dir = manage_skill.default_skills_dir()
+        self.skills_dir = _resolve_directory(skills_dir, "Skill ")
 
     def status(self) -> dict:
         prompt = _inspect(manage_prompt.doctor, self.codex_dir)
