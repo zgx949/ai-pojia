@@ -41,7 +41,7 @@ jobs:
           import subprocess
           pinned = json.loads(Path("prompts/manifest.json").read_bytes())["commit"]
           checkout = str(Path(os.environ["RUNNER_TEMP"]) / "upstream")
-          subprocess.run(["git", "-C", checkout, "checkout", "--detach", "--no-overlay", pinned], check=True)
+          subprocess.run(["git", "-C", checkout, "checkout", "--detach", pinned], check=True)
           subprocess.run(["python", "-B", "tools/sync_upstream.py", checkout], check=True)
       - name: Report available updates
         shell: python

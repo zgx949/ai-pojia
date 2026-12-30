@@ -5,4 +5,4 @@
 *.ico binary
 *.icns binary
 # Preserve vendored upstream bytes, including their original CRLF sequences.
-prompts/upstream/*.md -text
+prompts/upstream/*.md -text whitespace=-blank-at-eol
