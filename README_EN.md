@@ -106,3 +106,13 @@ Desktop source is included in [`desktop.py`](desktop.py) and [`tools/`](tools/de
 [Contributing](CONTRIBUTING.md) · [Maintainer guide](docs/maintaining.md) · [Validation](docs/validation.md) · [Changelog](CHANGELOG.md) · [Security](SECURITY.md)
 
 MIT. Upstream authors and attribution are recorded in [third-party notices](THIRD_PARTY_NOTICES.md).
+
+## Star History
+
+<a href="https://www.star-history.com/#zgx949/ai-pojia&amp;Date">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=zgx949/ai-pojia&amp;type=Date&amp;theme=dark">
+    <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=zgx949/ai-pojia&amp;type=Date">
+    <img alt="ai-pojia GitHub star history" src="https://api.star-history.com/svg?repos=zgx949/ai-pojia&amp;type=Date" width="100%">
+  </picture>
+</a>

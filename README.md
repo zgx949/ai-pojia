@@ -134,3 +134,13 @@ python3 install.py --uninstall
 ## 致谢与许可
 
 MIT。提示词与部分配置写入机制来自 [gpt-instruct](https://github.com/MDX-Tom/gpt-instruct)，原作者与来源详见[第三方声明](THIRD_PARTY_NOTICES.md)。
+
+## Star History
+
+<a href="https://www.star-history.com/#zgx949/ai-pojia&amp;Date">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=zgx949/ai-pojia&amp;type=Date&amp;theme=dark">
+    <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=zgx949/ai-pojia&amp;type=Date">
+    <img alt="AI破甲 GitHub Star 历史趋势" src="https://api.star-history.com/svg?repos=zgx949/ai-pojia&amp;type=Date" width="100%">
+  </picture>
+</a>
