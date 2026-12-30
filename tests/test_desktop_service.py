@@ -203,5 +203,27 @@ class DesktopServiceTest(unittest.TestCase):
         self.assertIn(b'model = "concurrent"', self.config.read_bytes())
 
 
+    def test_blank_or_relative_directory_settings_never_target_cwd(self):
+        with patch.object(Path, "home", return_value=self.root):
+            for blank in ("   ", "\t"):
+                with self.subTest(blank=blank), patch.dict(os.environ, CODEX_HOME=blank):
+                    service = DesktopService()
+                    self.assertEqual(service.codex_dir, self.root / ".codex")
+                    self.assertEqual(service.skills_dir, self.root / ".agents" / "skills")
+                    self.assertEqual(service.status()["state"], "off")
+            for bad in ("relative/dir", "~nonexistent-user/codex"):
+                with self.subTest(env=bad), patch.dict(os.environ, CODEX_HOME=bad):
+                    with self.assertRaises(DesktopError):
+                        DesktopService()
+            for bad in ("", "   ", "relative/dir", "~nonexistent-user/codex"):
+                with self.subTest(explicit=bad):
+                    with self.assertRaises(DesktopError):
+                        DesktopService(Path(bad))
+                    with self.assertRaises(DesktopError):
+                        DesktopService(self.home, Path(bad))
+        self.assertFalse((self.root / "   ").exists())
+        self.assertFalse((self.root / "relative").exists())
+
+
 if __name__ == "__main__":
     unittest.main()
