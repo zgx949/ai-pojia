@@ -71,7 +71,7 @@ def panel(scale: float, state: str, marks: tuple, busy: bool) -> Image.Image:
     box((400, 135, 505, 193), 29, "#42dfbf" if on else "#48637a")
     x = 476 if on else 429
     box((x-23, 141, x+23, 187), 23, "#ffffff")
-    if state in ("conflict", "partial"):
+    if state in ("conflict", "partial", "attention"):
         line([(x, 155), (x, 166)], "#925711", 3)
         box((x-2, 170, x+2, 174), 2, "#925711")
     elif on:

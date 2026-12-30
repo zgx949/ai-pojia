@@ -20,7 +20,8 @@ from tools.profiles import ROOT, load_profiles
 
 STATUS = {
     "off": ("未开启", "Off"),
-    "on": ("已开启", "On"),
+    "on": ("已配置", "Configured"),
+    "attention": ("配置被覆盖", "Overridden"),
     "partial": ("部分开启", "Partly enabled"),
     "conflict": ("需要检查", "Check settings"),
 }
@@ -31,12 +32,13 @@ MARKS = {
     "error": ("需检查", "Check", "#955709"),
 }
 TITLES = {
-    "gpt-5.6-v45": ("通用执行 · 默认", "General · default"),
-    "gpt-6-v2-rc1": ("副本与复原", "Patches"),
-    "gpt-6.1-v1-rc2": ("多轮修改", "Revisions"),
-    "gpt-6.2-astra-e3b16": ("产物核验", "Artifacts"),
-    "gpt-6.2-sol-e3b17": ("回归测试", "Regression"),
-    "gpt-6.2-astra-cyber-v1": ("防御性维护", "Defensive review"),
+    "gpt-5.6-v45": ("GPT-5.6 Sol · 默认", "GPT-5.6 Sol · default"),
+    "gpt-6-v2-rc1": ("GPT-6 Astra", "GPT-6 Astra"),
+    "gpt-6.1-v1-rc2": ("GPT-6.1 Sol", "GPT-6.1 Sol"),
+    "gpt-6.2-astra-e3b16": ("GPT-6.2 / 6.3 Astra", "GPT-6.2 / 6.3 Astra"),
+    "gpt-6.2-sol-e3b17": ("GPT-6.2 Sol", "GPT-6.2 Sol"),
+    "gpt-6.2-astra-cyber-v1": ("GPT-6.2 · 专项", "GPT-6.2 · specialized"),
+    "gpt-6.3-astra-e9b8": ("GPT-6.3 Astra", "GPT-6.3 Astra"),
 }
 
 
@@ -49,6 +51,8 @@ def tk_image(image) -> tk.PhotoImage:
 
 def component_mark(report: dict) -> str:
     if report["status"] == "installed":
+        if report.get("effective_reference_matches") is False:
+            return "error"
         return "update" if report.get("update_available") else "ready"
     return "missing" if report["status"] == "missing" else "error"
 
@@ -152,14 +156,15 @@ class SwitchWindow:
                    32, "#ffffff", True)
         hint = {
             "off": ("开启将替换 Codex 内置指令并安装 Skill", "Replace built-in instructions and install the Skill."),
-            "on": ("关闭将恢复原指令，并归档 Skill", "Switch off to restore instructions and archive the Skill."),
+            "on": ("本地配置已完成；新会话采用后可使用", "Files configured. Start a new Codex session."),
+            "attention": ("当前 profile 使用另一指令路径，点击配置提示", "The selected profile uses another instruction file."),
             "partial": ("点击开关，选择补全安装或恢复原配置", "Choose to complete setup or restore the original."),
             "conflict": ("点击查看详情，已保留本地文件", "Review details. Local edits are protected."),
         }
         self.label(49, 211, t(*hint[state]), 14, "#c7dfea", limit=460)
         self.label(81, 296, t("指令版本", "Profile"), 15, INK, True)
         self.label(472, 296, self.selected, 14, TEAL, True, "e", 300)
-        for y, title, mark in zip((357, 412), (t("执行指令", "Instructions"), "DEMO Skill"), marks):
+        for y, title, mark in zip((357, 412), (t("执行指令", "Instructions"), t("工程 Skill", "Engineering Skill")), marks):
             self.label(81, y, title, 15)
             zh, en, color = MARKS[mark]
             self.label(460, y, t(zh, en), 13, color, True, "center")
@@ -177,7 +182,7 @@ class SwitchWindow:
         if state == "conflict":
             footer = t("查看详情与恢复选项", "Review and restore")
             self.actions["details"] = ((312, 460, 537, 498), self.conflict)
-        elif report["update_available"] and state == "on":
+        elif report["update_available"] and state in ("on", "attention"):
             footer = t("有可用更新，点击应用", "Update installed files")
             self.actions["update"] = ((312, 460, 537, 498), lambda: self.apply(self.selected))
         elif report["prompt"].get("warnings"):
@@ -250,13 +255,15 @@ class SwitchWindow:
         self.menu = menu = tk.Menu(self.root, tearoff=False)
         for version in self.versions:
             description = t(*TITLES.get(version, ("", "")))
+            release = next(item for item in self.manifest["releases"] if item["id"] == version)
+            source = t("原文", "verbatim") if release.get("content_kind") == "upstream" else t("适配", "reviewed")
             mark = "✓  " if version == self.selected else "     "
-            menu.add_command(label=f"{mark}{version}    {description}",
+            menu.add_command(label=f"{mark}{version}    {description} · {source}",
                              command=lambda v=version: self.choose(v))
         menu.tk_popup(self.canvas.winfo_rootx()+self.px(150), self.canvas.winfo_rooty()+self.px(313))
 
     def choose(self, version):
-        if self.report["state"] == "on":
+        if self.report["state"] in ("on", "attention"):
             self.apply(version)
         else:
             self.selected = version
@@ -287,7 +294,8 @@ class SwitchWindow:
         error = None
         try:
             new = self.service.enable(version) if version else self.service.disable()
-            if new["state"] != ("on" if version else "off") or (version and new["update_available"]):
+            expected = ("on", "attention") if version else ("off",)
+            if new["state"] not in expected or (version and new["update_available"]):
                 raise DesktopError(self.tr("状态校验失败，请刷新并检查安装目录。", "Check the target folders and refresh."))
             self.prefs.version = version or self.selected
             self.selected = self.prefs.version

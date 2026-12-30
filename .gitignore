@@ -5,3 +5,6 @@ dist/
 .venv/
 demo-runs/
 build/
+work/
+.ruff_cache/
+*.spec

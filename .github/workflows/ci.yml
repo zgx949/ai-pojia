@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, feat/desktop-switch]
     tags: ['v*']
   pull_request:
   workflow_dispatch:
@@ -10,24 +10,57 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+env:
+  PYTHONUTF8: '1'
+  PYTHONDONTWRITEBYTECODE: '1'
+
 jobs:
+  quality:
+    name: Static checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: requirements-dev.txt
+      - run: python -m pip install -r requirements-dev.txt
+      - run: python -m ruff check .
+      - run: python tools/check_project.py
+      - name: Check workflow expressions with actionlint
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download v1.7.12 --repo rhysd/actionlint --pattern actionlint_1.7.12_linux_amd64.tar.gz --pattern actionlint_1.7.12_checksums.txt --dir "$RUNNER_TEMP/actionlint"
+          cd "$RUNNER_TEMP/actionlint"
+          sha256sum --ignore-missing --check actionlint_1.7.12_checksums.txt
+          tar -xzf actionlint_1.7.12_linux_amd64.tar.gz actionlint
+          cd "$GITHUB_WORKSPACE"
+          "$RUNNER_TEMP/actionlint/actionlint" -color
+
   test:
     name: ${{ matrix.os }} / Python ${{ matrix.python }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
-    env:
-      PYTHONUTF8: '1'
     strategy:
       fail-fast: false
       matrix:
         include:
           - os: ubuntu-24.04
             python: '3.9'
-          - os: ubuntu-latest
+          - os: ubuntu-24.04
             python: '3.14'
-          - os: windows-latest
+          - os: windows-2025
             python: '3.12'
-          - os: macos-latest
+          - os: macos-15
             python: '3.13'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -38,9 +71,10 @@ jobs:
           python-version: ${{ matrix.python }}
       - run: python -m unittest discover -s tests -v
 
-  package:
-    needs: test
-    runs-on: ubuntu-latest
+  source:
+    name: Source archive
+    needs: [quality, test]
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -48,28 +82,57 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: '3.14'
-      - name: Check tag against plugin.json
-        if: startsWith(github.ref, 'refs/tags/v')
-        shell: python
-        run: |
-          import json
-          import os
-          from pathlib import Path
-
-          version = json.loads(Path("plugin.json").read_text(encoding="utf-8"))["version"]
-          if os.environ["GITHUB_REF_NAME"] != f"v{version}":
-              raise SystemExit(f"Expected tag v{version} for this commit")
-      - name: Build and check the source ZIP
-        run: |
-          python tools/package_release.py
-          cd dist
-          sha256sum --check ai-pojia-v*.zip.sha256
+          python-version: '3.12'
+      - run: python tools/package_release.py
+      - run: cd dist && sha256sum --check ai-pojia-v*.zip.sha256
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: startsWith(github.ref, 'refs/tags/v')
         with:
-          name: ai-pojia-${{ github.ref_name }}
+          name: source
+          path: dist/*
           if-no-files-found: error
-          path: |
-            dist/ai-pojia-v*.zip
-            dist/ai-pojia-v*.zip.sha256
+          retention-days: 14
+
+  desktop:
+    name: Desktop
+    needs: [quality, test]
+    uses: ./.github/workflows/desktop.yml
+
+  release:
+    name: Publish release
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: [source, desktop]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      # No checkout or project execution with a publishing token.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Validate artifacts and publish once
+        working-directory: dist
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="$GITHUB_REF_NAME"
+          prefix="ai-pojia-$tag"
+          files=("$prefix.zip" "$prefix-windows-x64.exe" "$prefix-macos-arm64.zip" "$prefix-macos-x64.zip" "$prefix-linux-x64.tar.gz" "$prefix-linux-arm64.tar.gz")
+          for file in "${files[@]}"; do
+            test -s "$file" && test ! -L "$file"
+            test -s "$file.sha256" && test ! -L "$file.sha256"
+            expected="$(sha256sum -- "$file")"
+            test "$(cat -- "$file.sha256")" = "$expected"
+          done
+          sha256sum -- "${files[@]}" > SHA256SUMS
+          sha256sum --check SHA256SUMS
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release already exists; refusing to replace assets."
+            exit 1
+          fi
+          flags=()
+          if [[ "$tag" == *-* ]]; then flags+=(--prerelease); fi
+          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes --title "AI破甲 $tag" "${flags[@]}" "${files[@]}" SHA256SUMS

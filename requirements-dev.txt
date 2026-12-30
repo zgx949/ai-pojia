@@ -1,0 +1,3 @@
+# Optional static checks; installation and unit tests use the standard library.
+ruff==0.14.10
+PyYAML==6.0.3

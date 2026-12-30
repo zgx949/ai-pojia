@@ -20,12 +20,14 @@ LABELS = {"prompt": "提示词", "skill": "Skill"}
 
 
 def child_command(component: str, action: str, directory: Path, *, dry_run: bool = False,
-                  version: Optional[str] = None) -> list[str]:
+                  version: Optional[str] = None, profile: Optional[str] = None) -> list[str]:
     command = [sys.executable, str(ROOT / "tools" / ("manage_" + component + ".py")), action]
     if component == "prompt":
         command.extend(["--codex-dir", str(directory)])
         if action == "install" and version is not None:
             command.extend(["--version", version])
+        if action == "doctor" and profile is not None:
+            command.extend(["--profile", profile])
     else:
         command.extend(["--skills-dir", str(directory)])
     command.append("--json")
@@ -35,11 +37,11 @@ def child_command(component: str, action: str, directory: Path, *, dry_run: bool
 
 
 def invoke(component: str, action: str, directory: Path, *, dry_run: bool = False,
-           version: Optional[str] = None) -> tuple[dict[str, Any], bool]:
+           version: Optional[str] = None, profile: Optional[str] = None) -> tuple[dict[str, Any], bool]:
     """Never echo a child traceback, raw stdout, stderr, or configuration contents."""
     try:
         completed = subprocess.run(
-            child_command(component, action, directory, dry_run=dry_run, version=version),
+            child_command(component, action, directory, dry_run=dry_run, version=version, profile=profile),
             capture_output=True, text=True, encoding="utf-8", check=False,
         )
     except (OSError, UnicodeError):
@@ -79,7 +81,8 @@ def skill_source_hashes() -> dict[str, str]:
 
 
 def execute(action: str, codex_dir: Path, dry_run: bool = False,
-            version: Optional[str] = None, skills_dir: Optional[Path] = None) -> tuple[dict[str, Any], int]:
+            version: Optional[str] = None, skills_dir: Optional[Path] = None,
+            profile: Optional[str] = None) -> tuple[dict[str, Any], int]:
     targets = {"prompt": codex_dir, "skill": skills_dir or codex_dir / "skills"}
     output: dict[str, Any] = {
         "action": action, "codex_dir": str(codex_dir), "dry_run": dry_run,
@@ -92,7 +95,7 @@ def execute(action: str, codex_dir: Path, dry_run: bool = False,
     if action in ("doctor", "verify"):
         okay = True
         for component in COMPONENTS:
-            data, success = invoke(component, "doctor", targets[component])
+            data, success = invoke(component, "doctor", targets[component], profile=profile)
             output["components"][component] = data
             okay = okay and success
         output["source_hashes"] = {"prompt_sha256": output["components"]["prompt"].get("source_sha256")}
@@ -104,13 +107,17 @@ def execute(action: str, codex_dir: Path, dry_run: bool = False,
                 output["error"] = "检查期间 Skill 源文件发生变化，请重新检查。"
         enabled = bool(output["components"]["prompt"].get("configured", output["components"]["prompt"].get("loaded", False)))
         skill_installed = output["components"]["skill"].get("status") == "installed"
+        reference_matches = output["components"]["prompt"].get("effective_reference_matches")
         output.update(status="checked" if okay else "error", prompt_enabled=enabled, skill_installed=skill_installed,
+                      effective_reference_matches=reference_matches, runtime_loaded=None,
                       message="只检查本地文件、配置与源文件摘要；未调用模型。")
         if action == "verify":
             stale = any(data.get("update_available") for data in output["components"].values())
-            okay = okay and enabled and skill_installed and not stale
+            okay = okay and enabled and skill_installed and not stale and reference_matches is not False
+            if profile is not None:
+                okay = okay and reference_matches is True
             output.update(ok=okay, status="verified" if okay else "error",
-                          message="清单与已安装的两个组件一致。" if okay else "校验未通过，请检查安装状态、冲突和可用更新。")
+                          message="本地组件与配置校验通过；会话加载状态待确认。" if okay else "校验未通过，请检查组件、profile 覆盖和可用更新。")
         return output, 0 if okay else 1
 
     if action == "install":
@@ -172,6 +179,7 @@ def parser() -> argparse.ArgumentParser:
     cli.set_defaults(action="install")
     cli.add_argument("--codex-dir", default=os.environ.get("CODEX_HOME") or None, help="Codex 目录（默认 CODEX_HOME 或 ~/.codex）")
     cli.add_argument("--skills-dir", help="指定 Skill 的父目录，默认随 --codex-dir 或采用用户 Skill 目录")
+    cli.add_argument("--profile", help="用于 --doctor/--verify 的命名 profile，只读解析配置")
     cli.add_argument("--dry-run", action="store_true", help="仅预览，零写入")
     cli.add_argument("--json", action="store_true", help="输出 JSON，供脚本与测试读取")
     return cli
@@ -185,6 +193,8 @@ def main(argv: Optional[list[str]] = None) -> int:
         cli.error("--version 只能用于安装或预览安装")
     if args.dry_run and args.action not in ("install", "uninstall"):
         cli.error("--dry-run 只能用于安装或卸载")
+    if args.profile is not None and args.action not in ("doctor", "verify"):
+        cli.error("--profile 只能用于 --doctor 或 --verify")
     codex_dir = Path(args.codex_dir).expanduser().absolute() if args.codex_dir else Path.home() / ".codex"
     skills_dir = None
     if args.skills_dir:
@@ -193,7 +203,7 @@ def main(argv: Optional[list[str]] = None) -> int:
         sys.dont_write_bytecode = True
         from tools.manage_skill import default_skills_dir
         skills_dir = default_skills_dir()
-    output, code = execute(args.action, codex_dir, args.dry_run, args.version, skills_dir)
+    output, code = execute(args.action, codex_dir, args.dry_run, args.version, skills_dir, args.profile)
     if args.json:
         print(json.dumps(output, sort_keys=True))
     elif args.action == "list":

@@ -1,10 +1,13 @@
 """Desktop preferences must stay isolated from the managed files."""
 
 import json
+import os
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 
+from tools import desktop_settings
 from tools.desktop_settings import Preferences
 
 
@@ -31,3 +34,19 @@ class PreferencesTest(unittest.TestCase):
             self.path.write_text(json.dumps(bad), encoding="utf-8")
             with self.assertRaises(ValueError):
                 Preferences.load(self.path)
+
+    def test_settings_file_ignores_blank_or_relative_config_env(self):
+        with patch.object(Path, "home", return_value=self.root):
+            for platform, env_name, default in (
+                ("linux", "XDG_CONFIG_HOME", self.root / ".config"),
+                ("win32", "LOCALAPPDATA", self.root / "AppData/Local"),
+            ):
+                with self.subTest(platform=platform), patch.object(desktop_settings.sys, "platform", platform):
+                    for bad in ("", "   ", "relative/config", "~unknown-user/config"):
+                        with self.subTest(env=bad), patch.dict(os.environ, {env_name: bad}):
+                            self.assertEqual(desktop_settings.settings_file(),
+                                             default / "ai-pojia" / "desktop.json")
+                    custom = self.root / "custom config"
+                    with patch.dict(os.environ, {env_name: str(custom)}):
+                        self.assertEqual(desktop_settings.settings_file(),
+                                         custom / "ai-pojia" / "desktop.json")
