@@ -13,13 +13,26 @@ from .manage_prompt import atomic_write_bytes
 from .profiles import is_link, VERSION
 
 
+def _config_base(env_name: str, default: Path) -> Path:
+    """Ignore blank or relative base directories so settings never land in cwd."""
+    value = os.getenv(env_name)
+    if value and value.strip():
+        try:
+            base = Path(value).expanduser()
+        except RuntimeError:
+            return default
+        if base.is_absolute():
+            return base
+    return default
+
+
 def settings_file() -> Path:
     if sys.platform == "win32":
-        base = Path(os.getenv("LOCALAPPDATA") or Path.home() / "AppData/Local")
+        base = _config_base("LOCALAPPDATA", Path.home() / "AppData/Local")
     elif sys.platform == "darwin":
         base = Path.home() / "Library/Application Support"
     else:
-        base = Path(os.getenv("XDG_CONFIG_HOME") or Path.home() / ".config")
+        base = _config_base("XDG_CONFIG_HOME", Path.home() / ".config")
     return base / "ai-pojia" / "desktop.json"
 
 
