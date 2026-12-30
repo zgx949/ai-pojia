@@ -20,8 +20,10 @@ from profiles import ROOT, is_link, load_profiles
 
 def target() -> str:
     machine = platform.machine().lower()
-    cpu = {"amd64": "x64", "x86_64": "x64", "arm64": "arm64", "aarch64": "arm64"}[machine]
-    system = {"win32": "windows", "linux": "linux", "darwin": "macos"}[sys.platform]
+    cpu = {"amd64": "x64", "x86_64": "x64", "arm64": "arm64", "aarch64": "arm64"}.get(machine)
+    system = {"win32": "windows", "linux": "linux", "darwin": "macos"}.get(sys.platform)
+    if not cpu or not system:
+        raise ValueError(f"不支持的构建平台或架构: {sys.platform} / {machine}")
     return f"{system}-{cpu}"
 
 
@@ -98,4 +100,7 @@ def build() -> Path:
 
 
 if __name__ == "__main__":
-    build()
+    try:
+        build()
+    except (OSError, ValueError, KeyError, RuntimeError, subprocess.CalledProcessError) as error:
+        raise SystemExit(f"Desktop build failed: {error}")

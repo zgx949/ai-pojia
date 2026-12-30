@@ -1,9 +1,13 @@
 """Exercise the desktop switch with disposable, deliberately isolated clients."""
 
+import importlib.util
 import os
 from pathlib import Path
+import platform
 import shutil
+import sys
 import tempfile
+import types
 import unittest
 from unittest.mock import patch
 
@@ -201,6 +205,54 @@ class DesktopServiceTest(unittest.TestCase):
             with self.fail_skill_write("install"), self.assertRaises(DesktopError):
                 self.service.enable(BASE_VERSION)
         self.assertIn(b'model = "concurrent"', self.config.read_bytes())
+
+
+class BuildDesktopTargetTest(unittest.TestCase):
+    @staticmethod
+    def load_build_desktop():
+        """Import build_desktop without requiring the optional desktop dependencies."""
+        root = Path(__file__).resolve().parents[1]
+        art = types.ModuleType("desktop_art")
+        art.app_icon = lambda size: None
+        release = types.ModuleType("package_release")
+        release.FILES = ()
+        profiles = types.ModuleType("profiles")
+        profiles.ROOT = root
+        profiles.is_link = lambda path: False
+        profiles.load_profiles = lambda: ({}, {})
+        stubs = {"desktop_art": art, "package_release": release, "profiles": profiles}
+        with patch.dict(sys.modules, stubs):
+            spec = importlib.util.spec_from_file_location(
+                "build_desktop_under_test", root / "tools" / "build_desktop.py"
+            )
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            return module
+
+    def test_target_maps_supported_platforms_and_architectures(self):
+        module = self.load_build_desktop()
+        cases = (
+            ("win32", "AMD64", "windows-x64"),
+            ("linux", "x86_64", "linux-x64"),
+            ("linux", "aarch64", "linux-arm64"),
+            ("darwin", "arm64", "macos-arm64"),
+        )
+        for system, machine, expected in cases:
+            with self.subTest(system=system, machine=machine), \
+                 patch.object(sys, "platform", system), \
+                 patch.object(platform, "machine", return_value=machine):
+                self.assertEqual(module.target(), expected)
+
+    def test_target_rejects_unsupported_platform_or_architecture(self):
+        module = self.load_build_desktop()
+        cases = (("linux", "riscv64"), ("freebsd", "x86_64"), ("win32", "i386"))
+        for system, machine in cases:
+            with self.subTest(system=system, machine=machine), \
+                 patch.object(sys, "platform", system), \
+                 patch.object(platform, "machine", return_value=machine):
+                with self.assertRaises(ValueError) as failure:
+                    module.target()
+                self.assertIn(machine, str(failure.exception))
 
 
 if __name__ == "__main__":
