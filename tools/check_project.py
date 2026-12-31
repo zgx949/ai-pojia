@@ -6,13 +6,46 @@ import json
 from pathlib import Path
 import re
 
-import yaml
-
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def local_links(text: str) -> list[str]:
+    """Extract Markdown link and image destinations, ignoring optional titles."""
+    links = re.findall(r"\]\(([^)]+)\)", text)
+    links += re.findall(r'(?:src|srcset)="([^" ]+)"', text)
+    destinations = []
+    for link in links:
+        link = link.strip()
+        if link.startswith("<"):
+            end = link.find(">")
+            destinations.append(link[1:end] if end != -1 else "")
+        else:
+            destinations.append(link.split(None, 1)[0])
+    return destinations
+
+
+def workflow_uses(workflow: dict) -> list[str]:
+    """Collect `uses` values from parsed workflow jobs and steps, not comments."""
+    references = []
+    jobs = workflow.get("jobs")
+    if not isinstance(jobs, dict):
+        return references
+    for job in jobs.values():
+        if not isinstance(job, dict):
+            continue
+        if isinstance(job.get("uses"), str):
+            references.append(job["uses"])
+        steps = job.get("steps")
+        if isinstance(steps, list):
+            for step in steps:
+                if isinstance(step, dict) and isinstance(step.get("uses"), str):
+                    references.append(step["uses"])
+    return references
 
 
 def main() -> None:
     import sys
+    import yaml
     sys.path.insert(0, str(ROOT))
     from tools.package_release import FILES, release_files
     from tools.profiles import load_profiles
@@ -38,9 +71,7 @@ def main() -> None:
         if path.suffix != ".md" or name.startswith("prompts/upstream/"):
             continue
         text = data.decode("utf-8")
-        links = re.findall(r"\]\(([^)]+)\)", text)
-        links += re.findall(r'(?:src|srcset)="([^" ]+)"', text)
-        for link in links:
+        for link in local_links(text):
             if re.match(r"[a-z]+:|#", link):
                 continue
             target = link.split("#")[0]
@@ -51,7 +82,7 @@ def main() -> None:
         workflow = yaml.load(path.read_text(encoding="utf-8"), Loader=yaml.BaseLoader)
         if not isinstance(workflow, dict) or not workflow.get("on") or not workflow.get("jobs"):
             raise ValueError(f"Invalid workflow: {path.name}")
-        for reference in re.findall(r"uses:\s*([^\s#]+)", path.read_text(encoding="utf-8")):
+        for reference in workflow_uses(workflow):
             if not reference.startswith("./") and not re.fullmatch(r"[^@]+@[0-9a-f]{40}", reference):
                 raise ValueError(f"Unpinned action: {reference}")
     print(f"PASS: {len(FILES)} release files, {len(profiles)} profiles, version {version}")

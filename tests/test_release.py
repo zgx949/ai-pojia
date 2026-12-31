@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import hashlib
+import importlib.util
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -16,7 +18,7 @@ import zipfile
 if __name__ == "__main__":
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from tools import package_release
+from tools import check_project, package_release
 
 
 class ReleaseTest(unittest.TestCase):
@@ -107,6 +109,65 @@ class ReleaseTest(unittest.TestCase):
         self.assertEqual(auth.read_bytes(), b'{"fixture":true}')
         self.assertFalse((home / "ai-pojia-instructions.md").exists())
         self.assertFalse((home / "skills" / "ai-pojia").exists())
+
+
+class ProjectCheckTest(unittest.TestCase):
+    def test_local_links_ignore_titles_and_angle_brackets(self):
+        text = (
+            "[指南](docs/validation.md \"本地指南\")\n"
+            "[图](<docs/images/hero-dark.svg>)\n"
+            '<img src="docs/images/hero-light.svg" alt="light">\n'
+            "[外部](https://example.org/a.md \"title\")\n"
+            "[锚点](#section)\n"
+        )
+        self.assertEqual(check_project.local_links(text), [
+            "docs/validation.md", "docs/images/hero-dark.svg",
+            "https://example.org/a.md", "#section", "docs/images/hero-light.svg",
+        ])
+
+    def test_workflow_uses_reads_only_parsed_jobs_and_steps(self):
+        workflow = {
+            "on": "push",
+            "jobs": {
+                "build": {
+                    "uses": "./.github/workflows/reusable.yml",
+                    "steps": [
+                        {"uses": "actions/checkout@" + "a" * 40},
+                        {"run": "# uses: actions/checkout@v4\necho 'uses: unpinned@v1'"},
+                        {"name": "comment", "run": "true"},
+                    ],
+                },
+                "other": {"steps": [{"uses": "actions/setup-python@" + "b" * 40}]},
+            },
+        }
+        self.assertEqual(check_project.workflow_uses(workflow), [
+            "./.github/workflows/reusable.yml",
+            "actions/checkout@" + "a" * 40,
+            "actions/setup-python@" + "b" * 40,
+        ])
+        self.assertEqual(check_project.workflow_uses({"on": "push", "jobs": None}), [])
+
+    @unittest.skipUnless(importlib.util.find_spec("yaml"), "PyYAML is an optional dev dependency")
+    def test_check_project_accepts_workflow_comments_and_titled_links(self):
+        base = Path(__file__).resolve().parents[1]
+        with tempfile.TemporaryDirectory(dir=Path(tempfile.gettempdir()).resolve()) as td:
+            repo = Path(td) / "repo"
+            shutil.copytree(base, repo, ignore=shutil.ignore_patterns(".git", "__pycache__", "*.pyc"))
+            workflow = repo / ".github/workflows/ci.yml"
+            workflow.write_text(workflow.read_text(encoding="utf-8")
+                                + "\n# Pin actions, e.g. # uses: actions/checkout@v4\n", encoding="utf-8")
+            doc = repo / "docs/interfaces.md"
+            doc.write_text(doc.read_text(encoding="utf-8")
+                           + '\n[指南](validation.md "本地指南") 与 [图](<images/hero-dark.svg>)。\n',
+                           encoding="utf-8")
+            with patch.object(check_project, "ROOT", repo):
+                check_project.main()
+            # A genuinely unpinned step must still be rejected.
+            workflow.write_text(workflow.read_text(encoding="utf-8")
+                                + "  extra:\n    runs-on: ubuntu-latest\n"
+                                + "    steps:\n      - uses: actions/checkout@v4\n", encoding="utf-8")
+            with patch.object(check_project, "ROOT", repo), self.assertRaises(ValueError):
+                check_project.main()
 
 
 if __name__ == "__main__":
