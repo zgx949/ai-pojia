@@ -143,6 +143,8 @@ def build(output_dir: Path) -> dict[str, object]:
     load_pack()
     files = release_files(ROOT)
     metadata = json.loads((ROOT / "plugin.json").read_text(encoding="utf-8"))
+    if not isinstance(metadata, dict):
+        raise ValueError("plugin.json must contain a JSON object")
     name, version = metadata["name"], metadata["version"]
     if name != "ai-pojia" or not isinstance(version, str) or not version or any(c not in "0123456789.-abcdefghijklmnopqrstuvwxyz" for c in version):
         raise ValueError("invalid release identity")
