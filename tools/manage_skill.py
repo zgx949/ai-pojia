@@ -267,14 +267,21 @@ def uninstall(skills_dir: Path, dry_run: bool) -> Dict[str, Any]:
     return result
 
 
-def source_inventory(result: Dict[str, Any]) -> Optional[Dict[str, str]]:
+class _UnavailableSource(dict):
+    """Sentinel for an unreadable packaged source; suppresses update comparison."""
+
+    def __ne__(self, other):
+        return False
+
+
+def source_inventory(result: Dict[str, Any]) -> Dict[str, str]:
     """Inspect the packaged source, recording a diagnostic instead of aborting."""
     try:
         source_files = inventory(SOURCE)
     except InstallError as error:
         result["error"] = "打包源目录损坏，无法判断可用更新: " + str(error)
         result["warnings"] = ["打包源目录损坏，无法判断可用更新；本地安装状态仍已检查。"]
-        return None
+        return _UnavailableSource()
     result["source_files"] = len(source_files)
     return source_files
 
@@ -294,9 +301,9 @@ def doctor(skills_dir: Path) -> Dict[str, Any]:
     except InstallError as error:
         result.update(status="modified", message=str(error))
         return result
-    result.update(status="installed", update_available=source_files is not None and current != source_files,
+    result.update(status="installed", update_available=current != source_files,
                   message="安装完整 / installation intact")
-    if source_files is None:
+    if isinstance(source_files, _UnavailableSource):
         result["status"] = "error"
         result["installed"] = True
     return result
