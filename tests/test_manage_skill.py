@@ -322,6 +322,20 @@ class ManageSkillCLITest(unittest.TestCase):
         self.assert_success(self.run_cli("uninstall", "--dry-run"))
         self.assertEqual(snapshot(self.root), before)
 
+    def test_doctor_reports_intact_install_when_packaged_source_is_corrupt(self) -> None:
+        self.install()
+        (self.source / "SKILL.md").unlink()
+        before = snapshot(self.root)
+        result = self.run_cli("doctor")
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        data = json.loads(result.stdout)
+        self.assertEqual(data["status"], "error")
+        self.assertTrue(data["installed"])
+        self.assertFalse(data.get("update_available"))
+        self.assertIn("打包源目录损坏", data["error"])
+        self.assertTrue(data["warnings"])
+        self.assertEqual(snapshot(self.root), before)
+
     def test_doctor_is_read_only_when_missing_or_installed(self) -> None:
         before = snapshot(self.root)
         self.assert_success(self.run_cli("doctor"))
