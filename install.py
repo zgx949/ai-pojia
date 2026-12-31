@@ -106,8 +106,11 @@ def execute(action: str, codex_dir: Path, dry_run: bool = False,
                 okay = False
                 output["error"] = "检查期间 Skill 源文件发生变化，请重新检查。"
         enabled = bool(output["components"]["prompt"].get("configured", output["components"]["prompt"].get("loaded", False)))
-        skill_installed = output["components"]["skill"].get("status") == "installed"
+        skill_installed = output["components"]["skill"].get(
+            "installed", output["components"]["skill"].get("status") == "installed")
         reference_matches = output["components"]["prompt"].get("effective_reference_matches")
+        if any(data.get("error") for data in output["components"].values()):
+            okay = False
         output.update(status="checked" if okay else "error", prompt_enabled=enabled, skill_installed=skill_installed,
                       effective_reference_matches=reference_matches, runtime_loaded=None,
                       message="只检查本地文件、配置与源文件摘要；未调用模型。")

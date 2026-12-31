@@ -267,12 +267,24 @@ def uninstall(skills_dir: Path, dry_run: bool) -> Dict[str, Any]:
     return result
 
 
+def source_inventory(result: Dict[str, Any]) -> Optional[Dict[str, str]]:
+    """Inspect the packaged source, recording a diagnostic instead of aborting."""
+    try:
+        source_files = inventory(SOURCE)
+    except InstallError as error:
+        result["error"] = "打包源目录损坏，无法判断可用更新: " + str(error)
+        result["warnings"] = ["打包源目录损坏，无法判断可用更新；本地安装状态仍已检查。"]
+        return None
+    result["source_files"] = len(source_files)
+    return source_files
+
+
 def doctor(skills_dir: Path) -> Dict[str, Any]:
     checked_directory(skills_dir, missing_ok=True)
-    source_files = inventory(SOURCE)
     target = skills_dir / SKILL_NAME
     result = base_result("doctor", skills_dir)
-    result.update(source=str(SOURCE), source_files=len(source_files), python=sys.version.split()[0])
+    result.update(source=str(SOURCE), python=sys.version.split()[0])
+    source_files = source_inventory(result)
     checked_directory(target, missing_ok=True)
     if not target.exists():
         result.update(status="missing", message="源文件有效，Skill 尚未安装 / source valid; not installed")
@@ -282,8 +294,11 @@ def doctor(skills_dir: Path) -> Dict[str, Any]:
     except InstallError as error:
         result.update(status="modified", message=str(error))
         return result
-    result.update(status="installed", update_available=current != source_files,
+    result.update(status="installed", update_available=source_files is not None and current != source_files,
                   message="安装完整 / installation intact")
+    if source_files is None:
+        result["status"] = "error"
+        result["installed"] = True
     return result
 
 
@@ -313,7 +328,7 @@ def main(argv: Optional[list] = None) -> int:
             result = uninstall(skills_dir, arguments.dry_run)
         else:
             result = doctor(skills_dir)
-        code = 1 if result["status"] == "modified" else 0
+        code = 1 if result["status"] in ("modified", "error") else 0
     except (InstallError, OSError, ValueError) as error:
         result = base_result(arguments.command, skills_dir)
         result.update(status="error", error=str(error))
@@ -326,6 +341,8 @@ def main(argv: Optional[list] = None) -> int:
             sys.stdout.reconfigure(errors="backslashreplace")
         print("{}: {}".format(result["status"], result.get("message", result.get("error", ""))))
         print("Skill: {}".format(result["destination"]))
+        for warning in result.get("warnings", []):
+            print("Warning: {}".format(warning))
         if result.get("update_available"):
             print("Update available: rerun the installer to refresh this skill.")
         if "backup" in result:
