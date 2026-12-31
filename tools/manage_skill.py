@@ -64,22 +64,6 @@ def atomic_write_text(path: Path, text: str, *, follow_symlink: bool = False) ->
             temporary_path.unlink()
 
 
-def directory_argument(value: object, label: str = "Skill 目录") -> Path:
-    """Return an absolute, resolvable directory instead of silently using cwd."""
-    text = str(value)
-    if not text.strip():
-        raise ValueError(f"{label}不能为空，请检查目录设置")
-    if text.startswith("~") and text != "~" and not text.startswith(("~/", "~\\")):
-        raise ValueError(f"{label}请使用当前用户的 ~ 或绝对路径")
-    try:
-        path = Path(text).expanduser()
-    except RuntimeError:
-        raise ValueError(f"{label}的 ~ 用户无法展开，请检查目录设置") from None
-    if not path.is_absolute():
-        raise ValueError(f"{label}必须是绝对路径或可展开的 ~ 路径")
-    return path.absolute()
-
-
 def default_skills_dir() -> Path:
     codex_dir = os.environ.get("CODEX_HOME")
     if codex_dir and codex_dir.strip():
@@ -301,6 +285,22 @@ def doctor(skills_dir: Path) -> Dict[str, Any]:
     result.update(status="installed", update_available=current != source_files,
                   message="安装完整 / installation intact")
     return result
+
+
+def directory_argument(value: object, label: str = "Skill 目录") -> Path:
+    """Return an absolute, resolvable directory instead of silently using cwd."""
+    text = str(value)
+    if not text.strip():
+        raise ValueError(f"{label}不能为空，请检查目录设置")
+    if text.startswith("~") and text != "~" and not text.startswith(("~/", "~\\")):
+        raise ValueError(f"{label}请使用当前用户的 ~ 或绝对路径")
+    try:
+        path = Path(text).expanduser()
+    except RuntimeError:
+        raise ValueError(f"{label}的 ~ 用户无法展开，请检查目录设置") from None
+    if not path.is_absolute():
+        raise ValueError(f"{label}必须是绝对路径或可展开的 ~ 路径")
+    return path.absolute()
 
 
 def parser() -> argparse.ArgumentParser:
