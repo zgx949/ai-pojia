@@ -226,28 +226,6 @@ class ClientsTest(unittest.TestCase):
         self.assertEqual(claude.status()["state"], "off")
         self.assertEqual(gemini.status()["state"], "on")
 
-    def test_client_preferences_roundtrip_and_legacy_defaults(self):
-        path = self.root / "prefs.json"
-        path.write_bytes(b'{"language":"zh"}')
-        self.assertEqual(Preferences.load(path).client, "codex")
-        prefs = Preferences("zh", client="gemini-cli", client_directories={"gemini-cli": str(self.root)},
-                            client_templates={"gemini-cli": "general"})
-        prefs.save(path)
-        self.assertEqual(Preferences.load(path), prefs)
-        for extra in ({"client": "bad"}, {"client_directories": {"gemini-cli": "relative"}},
-                      {"client_templates": {"gemini-cli": "../../secret"}}):
-            path.write_text(json.dumps({"language": "zh", **extra}), encoding="utf-8")
-            with self.assertRaises(ValueError):
-                Preferences.load(path)
-
-    def test_cli_lists_templates_without_creating_client_directory(self):
-        home = self.root / "client"
-        result = subprocess.run([sys.executable, "-B", str(clients.ROOT / "install.py"), "clients", "list",
-                                 "--client", "codex", "--directory", str(home), "--json"], capture_output=True)
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(len(json.loads(result.stdout)["templates"]), 9)
-        self.assertFalse(home.exists())
-
     def test_deleted_deployed_instruction_can_be_reapplied_or_restored(self):
         original = b"# My own instructions\n"
         for client in ("claude-code", "gemini-cli", "opencode"):
@@ -284,6 +262,28 @@ class ClientsTest(unittest.TestCase):
             service.enable("general")
         with self.assertRaises(clients.ClientError):
             service.disable()
+
+    def test_client_preferences_roundtrip_and_legacy_defaults(self):
+        path = self.root / "prefs.json"
+        path.write_bytes(b'{"language":"zh"}')
+        self.assertEqual(Preferences.load(path).client, "codex")
+        prefs = Preferences("zh", client="gemini-cli", client_directories={"gemini-cli": str(self.root)},
+                            client_templates={"gemini-cli": "general"})
+        prefs.save(path)
+        self.assertEqual(Preferences.load(path), prefs)
+        for extra in ({"client": "bad"}, {"client_directories": {"gemini-cli": "relative"}},
+                      {"client_templates": {"gemini-cli": "../../secret"}}):
+            path.write_text(json.dumps({"language": "zh", **extra}), encoding="utf-8")
+            with self.assertRaises(ValueError):
+                Preferences.load(path)
+
+    def test_cli_lists_templates_without_creating_client_directory(self):
+        home = self.root / "client"
+        result = subprocess.run([sys.executable, "-B", str(clients.ROOT / "install.py"), "clients", "list",
+                                 "--client", "codex", "--directory", str(home), "--json"], capture_output=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(len(json.loads(result.stdout)["templates"]), 9)
+        self.assertFalse(home.exists())
 
 
 if __name__ == "__main__":
