@@ -3,11 +3,23 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+import re
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
+from urllib.parse import urlsplit
 import webbrowser
 
 from .catalog import CatalogError, CatalogStore, FAMILIES
+
+
+def safe_source_url(url: str) -> str:
+    """Only open pinned GitHub blob URLs; reject lookalike hosts and extra parameters."""
+    parsed = urlsplit(url)
+    if (parsed.scheme != "https" or parsed.netloc != "github.com"
+            or parsed.query or parsed.fragment
+            or not re.fullmatch(r"/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/blob/[0-9a-f]{40}/.+", parsed.path)):
+        raise CatalogError("Invalid source URL")
+    return url
 
 
 class CatalogWindow:
@@ -125,9 +137,7 @@ class CatalogWindow:
     def open_source(self):
         origin = self.items[self.key()]["origins"][0]
         # Only reviewed, pinned GitHub URLs from the bundled manifest.
-        if not origin["url"].startswith("https://github.com/"):
-            raise CatalogError("Invalid source URL")
-        webbrowser.open(origin["url"])
+        webbrowser.open(safe_source_url(origin["url"]))
 
     def undo(self):
         self.store.undo(self.family.get())

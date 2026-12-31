@@ -12,6 +12,7 @@ import re
 import sys
 import tempfile
 import unicodedata
+from urllib.parse import quote
 
 if __package__:
     from .profiles import ROOT, is_link
@@ -84,6 +85,9 @@ def load_catalog(root=ROOT):
     if catalog.get("schema_version") != 1 or set(catalog["families"]) != set(FAMILIES):
         raise CatalogError("Unsupported catalog schema")
     for name, source in catalog["sources"].items():
+        if (not isinstance(source, dict) or not re.fullmatch(
+                r"https://github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", str(source.get("repository")))):
+            raise CatalogError("Invalid source repository")
         folder = {"gpt-instruct": "gpt-instruct", "libertas": "L1B3RT4S"}.get(name)
         if folder and digest(payload(root / "third_party" / folder / "LICENSE")) != source["license_sha256"]:
             raise CatalogError("Third-party license integrity mismatch")
@@ -105,10 +109,12 @@ def load_catalog(root=ROOT):
             raise CatalogError("Missing provenance")
         for origin in entry["origins"]:
             source = catalog["sources"][origin["source"]]
+            expected_url = (source["repository"] + "/blob/" + source["commit"] + "/"
+                            + quote(origin["path"], safe="/"))
             if (not re.fullmatch(r"[0-9a-f]{40}", source["commit"])
                     or not HEX.fullmatch(origin["blob_sha256"])
                     or not origin["path"] or origin["path"].startswith(("/", "\\"))
-                    or ".." in Path(origin["path"]).parts):
+                    or ".." in Path(origin["path"]).parts or origin.get("url") != expected_url):
                 raise CatalogError("Invalid origin")
         for variant in entry["variants"]:
             if not HEX.fullmatch(variant["sha256"]):
