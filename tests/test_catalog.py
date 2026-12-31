@@ -54,6 +54,42 @@ class CatalogTest(unittest.TestCase):
             self.assertTrue(result["entries"])
             self.assertTrue(all(m["family"] == family for m in result["models"].values()))
 
+    def test_origin_urls_match_pinned_sources(self):
+        import shutil
+        from urllib.parse import quote
+        tree = self.root / "origin-check"
+        shutil.copytree(catalog.ROOT / "prompts", tree / "prompts")
+        shutil.copytree(catalog.ROOT / "third_party", tree / "third_party")
+        file = tree / "prompts/catalog.json"
+        data = json.loads(file.read_bytes())
+        origin = data["entries"][0]["origins"][0]
+        source = data["sources"][origin["source"]]
+        expected = source["repository"] + "/blob/" + source["commit"] + "/" + quote(origin["path"], safe="/")
+        self.assertEqual(origin["url"], expected)
+        for bad in ("https://github.com.evil.example/" + "/".join(expected.split("/")[3:]),
+                    expected + "?redirect=1",
+                    expected.replace(source["commit"], "0" * 40)):
+            data["entries"][0]["origins"][0]["url"] = bad
+            file.write_bytes(catalog.json_bytes(data))
+            with self.subTest(bad=bad), self.assertRaises(catalog.CatalogError):
+                catalog.load_catalog(tree)
+        host = "https://github.com.evil.example/" + "/".join(source["repository"].split("/")[3:])
+        data["sources"][origin["source"]]["repository"] = host
+        data["entries"][0]["origins"][0]["url"] = expected
+        file.write_bytes(catalog.json_bytes(data))
+        with self.assertRaises(catalog.CatalogError):
+            catalog.load_catalog(tree)
+
+    def test_safe_source_url_rejects_lookalike_hosts(self):
+        from tools import catalog_window
+        valid = catalog.load_catalog()["entries"][0]["origins"][0]["url"]
+        self.assertEqual(catalog_window.safe_source_url(valid), valid)
+        for bad in (valid.replace("https://github.com/", "https://github.com.evil.example/"),
+                    valid + "#frag", valid + "?q=1",
+                    "http://github.com/" + "/".join(valid.split("/")[3:])):
+            with self.subTest(bad=bad), self.assertRaises(catalog.CatalogError):
+                catalog_window.safe_source_url(bad)
+
     def test_retired_unknown_and_mismatched_models_rejected(self):
         for model in ("gemini-4-argon", "gpt-4", "claude-3-7-sonnet", "deepseek-v3"):
             with self.assertRaises(catalog.CatalogError):
