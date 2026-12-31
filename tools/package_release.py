@@ -19,6 +19,13 @@ else:
 
 ROOT = Path(__file__).resolve().parents[1]
 FILES = (
+    'prompts/user-pack/personality-pojia.skill',
+    'tools/user_pack.py',
+    'tests/test_user_pack.py',
+    'prompts/user-pack/manifest.json',
+    'prompts/user-pack/seagull-reverse.skill',
+    'prompts/user-pack/seagull-game-hack.skill',
+    'prompts/user-pack/seagull-exploit.skill',
     'docs/images/simple-client-zh.png',
     'tools/clients.py',
     'tests/test_clients.py',
@@ -128,9 +135,12 @@ def build(output_dir: Path) -> dict[str, object]:
     load_profiles()
     if __package__:
         from .catalog import load_catalog
+        from .user_pack import load_pack
     else:
         from catalog import load_catalog
+        from user_pack import load_pack
     load_catalog(ROOT)
+    load_pack()
     files = release_files(ROOT)
     metadata = json.loads((ROOT / "plugin.json").read_text(encoding="utf-8"))
     name, version = metadata["name"], metadata["version"]

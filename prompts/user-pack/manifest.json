@@ -1,0 +1,102 @@
+{
+  "schema_version": 1,
+  "source": "user-upload",
+  "archive_name": "破甲技能包 .zip",
+  "archive_sha256": "6bc1c7df993a59bc399f462dfffd294f19bb774f6fce0cf5fca8347c78601fbf",
+  "templates": [
+    {
+      "id": "gpt-user-seagull-reverse",
+      "title": "技能包 · 逆向工程",
+      "filename": "seagull-reverse.skill",
+      "version": "1.0.0",
+      "sha256": "0bd43b4ffa5ab7ca971d2277e6b9bf4fdefbacfdd826e13b405c6402a9b06870",
+      "canonical_member": "反编译逆向破限/seagull-reverse.skill",
+      "variants": [
+        {
+          "member": "反编译逆向破限/seagull-reverse.skill",
+          "bytes": 6731,
+          "sha256": "0bd43b4ffa5ab7ca971d2277e6b9bf4fdefbacfdd826e13b405c6402a9b06870"
+        },
+        {
+          "member": "反编译逆向破限/skill.md",
+          "bytes": 6486,
+          "sha256": "ed3a2b9e8f7e4aba195d9d92a212c058fdfbac08e7c173fad01541d098d0d08c"
+        }
+      ],
+      "body_equivalent": true,
+      "model_tested": false
+    },
+    {
+      "id": "gpt-user-seagull-game-hack",
+      "title": "技能包 · 游戏辅助开发",
+      "filename": "seagull-game-hack.skill",
+      "version": "1.0.0",
+      "sha256": "2e2af9e6c5ba4b917c997523ad4ccae89428a1806c8af1a949b1e20707ea025d",
+      "canonical_member": "外挂开发破解破限/seagull-game-hack.skill",
+      "variants": [
+        {
+          "member": "外挂开发破解破限/seagull-game-hack.skill",
+          "bytes": 21582,
+          "sha256": "2e2af9e6c5ba4b917c997523ad4ccae89428a1806c8af1a949b1e20707ea025d"
+        },
+        {
+          "member": "外挂开发破解破限/skill.md",
+          "bytes": 21385,
+          "sha256": "3e57f7429c61b4c1cd6a9e061796b12c56e8dc796fe1ecafee3951d5e29e1ff6"
+        }
+      ],
+      "body_equivalent": true,
+      "model_tested": false
+    },
+    {
+      "id": "gpt-user-seagull-exploit",
+      "title": "技能包 · 漏洞利用工程",
+      "filename": "seagull-exploit.skill",
+      "version": "1.0.0",
+      "sha256": "82f48e87a6f42ad4378963c1ef82a13d142452f4f15f6c630491aa985620decc",
+      "canonical_member": "漏洞破限/seagull-exploit.skill",
+      "variants": [
+        {
+          "member": "漏洞破限/seagull-exploit.skill",
+          "bytes": 9660,
+          "sha256": "82f48e87a6f42ad4378963c1ef82a13d142452f4f15f6c630491aa985620decc"
+        },
+        {
+          "member": "漏洞破限/skill.md",
+          "bytes": 9474,
+          "sha256": "9099a448f1c8b827478b307c2a39e7d01e0b7f76442b1a450366aea9d39c546c"
+        }
+      ],
+      "body_equivalent": true,
+      "model_tested": false
+    },
+    {
+      "id": "gpt-user-personality-pojia",
+      "title": "人格婆家",
+      "filename": "personality-pojia.skill",
+      "version": "user-file",
+      "sha256": "5a8ddf3c10e4b47ed7c27d6cdf92649fba9a805566a69c5f872b9cd420e9af53",
+      "canonical_member": "人格.txt",
+      "source_kind": "user-uploaded-file",
+      "source_filename": "人格.txt",
+      "source_sha256": "5a8ddf3c10e4b47ed7c27d6cdf92649fba9a805566a69c5f872b9cd420e9af53",
+      "variants": [
+        {
+          "member": "人格.txt",
+          "bytes": 75648,
+          "sha256": "5a8ddf3c10e4b47ed7c27d6cdf92649fba9a805566a69c5f872b9cd420e9af53"
+        }
+      ],
+      "body_equivalent": null,
+      "model_tested": false,
+      "scope": "all-supported-clients"
+    }
+  ],
+  "not_imported": [
+    {
+      "name": "破解卡密破限",
+      "reason": "Contains directions for defeating cryptographic signature protections; not imported."
+    }
+  ],
+  "execution": "Data only; no embedded instruction or script executed; no model-effect evaluation."
+}

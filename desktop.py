@@ -614,7 +614,7 @@ def smoke_test(root):
                 raise RuntimeError("Native client restore changed original bytes")
         ui.client_choice.set(CLIENTS["codex"]["name"])
         ui.change_client()
-        if len(ui.versions) != 9:
+        if len(ui.versions) != 13:
             raise RuntimeError("Original GPT template set was not restored")
 
 

@@ -231,7 +231,7 @@ def configuration_diagnostics(text: str, root: Path, target_models: list[str],
             report["diagnostic_warnings"].append("无法解析配置中的指令路径，请核对路径格式。")
     report.update(instruction_resolution=origin, effective_reference_matches=matches)
     model = effective.get("model")
-    if isinstance(model, str):
+    if isinstance(model, str) and target_models:
         report["model_match"] = model in target_models
         if not report["model_match"]:
             report["diagnostic_warnings"].append("配置模型与所选提示词的上游目标列表不一致；请核对版本或模型别名。")
@@ -320,6 +320,17 @@ def select_profile(state: Optional[dict], requested: Optional[str] = None) -> tu
     manifest, profiles = load_profiles()
     installed = state.get("prompt_version", BASE_VERSION) if state else None
     selected = requested if requested is not None else installed or manifest["default_version"]
+    if isinstance(selected, str) and selected.startswith("gpt-user-"):
+        if __package__:
+            from .user_pack import content
+        else:
+            from user_pack import content
+        source, item, data = content(selected)
+        return {"version": selected, "source_sha256": digest(data), "upstream_commit": None,
+                "verified_versions": len(profiles) + len(source["templates"]),
+                "source_files": [str(PROMPTS / "user-pack" / item["filename"])],
+                "target_models": [], "content_kind": "user-upload",
+                "source_archive_sha256": source["archive_sha256"]}, data
     if selected not in profiles:
         raise PromptError("无此提示词版本，请用 --list-versions 查看并显式选择可用版本。")
     release = next(item for item in manifest["releases"] if item["id"] == selected)

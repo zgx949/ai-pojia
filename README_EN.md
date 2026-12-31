@@ -27,7 +27,7 @@ Existing non-Codex instructions are preserved, with a managed block appended. Re
 
 Startup checks, six-hour periodic checks, manual checks, release notes, local changelog and release history remain available. Automatic checks can be disabled. Failure or rate limiting never means “up to date”; no binary is automatically downloaded or replaced.
 
-Current version: **v0.6.2**. [Release and downloads](https://github.com/zgx949/ai-pojia/releases/tag/v0.6.2). Older v0.6.0 builds can detect this stable release; use the release page if GitHub limits API requests. Installation success does not prove session loading or model behavior.
+Current version: **v0.6.3**. [Release and downloads](https://github.com/zgx949/ai-pojia/releases/tag/v0.6.3). Older v0.6.0 builds can detect this stable release; use the release page if GitHub limits API requests. Installation success does not prove session loading or model behavior.
 
 ```bash
 python desktop.py
@@ -41,3 +41,11 @@ python -m unittest discover -s tests -v
 ## OpenCode GPT entries in Codex
 
 Codex now offers nine menu entries: the original seven profiles plus two clearly labeled OpenCode-shared shortcuts, GPT-6.2 Sol e3b17 and GPT-6.3 Astra e9b8. Their bytes match the corresponding OpenCode entries and the existing Codex profiles. They reuse the canonical content and original backup/restore mechanism; the default remains unchanged and the shortcut selection survives refresh/restart.
+
+## User-uploaded pack
+
+Three supplied templates are added as inert data: reverse engineering, game tooling, and exploit engineering. The duplicate .skill / skill.md bodies share one menu entry; original bytes and both provenance digests are preserved. Codex retains its nine previous entries and now offers twelve. The license/activation template containing cryptographic signature bypass directions was not imported. No embedded code or instructions were executed and no model-effect tests were performed. These templates are included in v0.6.3 with the supplied provenance and version metadata.
+
+## General persona template
+
+The user-provided 人格.txt is available to all supported clients under the exact name 人格婆家. Its bytes and SHA-256 are preserved. The previous twelve Codex entries remain; there are now thirteen. Text loading only; no embedded instructions are executed and no model-effect evaluation is performed. This template is included in v0.6.3.

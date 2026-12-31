@@ -17,10 +17,12 @@ def main() -> None:
     from tools.package_release import FILES, release_files
     from tools.profiles import load_profiles
     from tools.catalog import load_catalog
+    from tools.user_pack import load_pack
 
     release_files(ROOT)
     manifest, profiles = load_profiles()
     catalog = load_catalog(ROOT)
+    load_pack()
     version = json.loads((ROOT / "plugin.json").read_bytes())["version"]
     if not re.fullmatch(r"\d+\.\d+\.\d+(?:-[a-z0-9.-]+)?", version):
         raise ValueError("Invalid application version")

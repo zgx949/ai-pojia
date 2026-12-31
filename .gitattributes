@@ -10,3 +10,5 @@ prompts/upstream/*.md -text whitespace=-blank-at-eol
 prompts/community/*.md -text
 
 third_party/*/LICENSE -text
+
+prompts/user-pack/*.skill -text

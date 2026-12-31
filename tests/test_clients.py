@@ -24,8 +24,8 @@ class ClientsTest(unittest.TestCase):
     def test_original_seven_gpt_profiles_are_available(self):
         options = self.service("codex").templates()
         self.assertEqual({o["id"] for o in options if o["kind"] == "builtin"}, set(clients.GPT_LABELS))
-        self.assertEqual(len(options), 9)
-        self.assertTrue(all(o["title"].startswith("GPT-") for o in options))
+        self.assertEqual(len(options), 13)
+        self.assertTrue(all(o["title"].startswith("GPT-") for o in options if o["kind"] != "user-pack"))
 
     def test_shared_gpt_entries_match_opencode_and_original_bytes(self):
         options = self.service("codex").templates()
@@ -245,7 +245,7 @@ class ClientsTest(unittest.TestCase):
         result = subprocess.run([sys.executable, "-B", str(clients.ROOT / "install.py"), "clients", "list",
                                  "--client", "codex", "--directory", str(home), "--json"], capture_output=True)
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(len(json.loads(result.stdout)["templates"]), 9)
+        self.assertEqual(len(json.loads(result.stdout)["templates"]), 13)
         self.assertFalse(home.exists())
 
 

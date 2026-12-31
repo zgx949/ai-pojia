@@ -14,10 +14,12 @@ if __package__:
     from .catalog import CatalogStore, atomic, json_bytes, payload, read_json, regular
     from .desktop_service import DesktopService
     from .profiles import ROOT, load_profiles
+    from . import user_pack
 else:
     from catalog import CatalogStore, atomic, json_bytes, payload, read_json, regular
     from desktop_service import DesktopService
     from profiles import ROOT, load_profiles
+    import user_pack
 
 CLIENTS = {
     "codex": {"name": "Codex（GPT）", "filename": None, "families": ["gpt"]},
@@ -91,7 +93,7 @@ class TemplateLibrary:
                     raise ClientError("OpenCode 同款模板与 Codex 原文不一致，请核对来源")
                 result.append({"id": alias, "title": GPT_LABELS[canonical] + "（OpenCode 同款）", "kind": "shared",
                                "canonical_id": canonical, "catalog_id": entry["id"], "source_client": "opencode"})
-            return result
+            return result + user_pack.options()
         result = [{"id": "general", "title": "通用工程执行（内置）", "kind": "builtin"}]
         for entry in self.catalog.listing()["entries"]:
             families = {self.catalog.catalog["models"][m]["family"] for m in entry["models"]}
@@ -109,12 +111,14 @@ class TemplateLibrary:
                             or key != "custom-" + digest(client.encode() + b"\0" + data)[:24]):
                         raise ClientError("导入模板被修改，请重新导入")
                     result.append({"id": key, "title": metadata["title"], "kind": "imported"})
-        return result
+        return result + user_pack.options()
 
     def content(self, client, template):
         allowed = {item["id"] for item in self.templates(client)}
         if template not in allowed:
             raise ClientError("请从当前客户端的模板列表选择")
+        if template.startswith("gpt-user-"):
+            return user_pack.content(template)[2]
         if client == "codex":
             return load_profiles()[1][SHARED_GPT.get(template, template)]
         if template == "general":
