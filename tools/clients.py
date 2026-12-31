@@ -210,7 +210,11 @@ class ClientService:
             if state is None:
                 prompt = {"status": "missing", "warnings": []}
                 version, mode = "general", "off"
-            elif current is not None and digest(current) == state["deployed_sha256"]:
+            elif current is None:
+                prompt = {"status": "missing", "warnings": ["已部署指令文件缺失，可重新应用或卸载恢复"],
+                          "destination": str(self.file)}
+                version, mode = state["template"], "off"
+            elif digest(current) == state["deployed_sha256"]:
                 prompt = {"status": "installed", "warnings": [], "destination": str(self.file)}
                 version, mode = state["template"], "on"
             else:
@@ -260,7 +264,7 @@ class ClientService:
             current, old_state_bytes = self._bytes(self.file), self._bytes(self.state_path)
             state = self._state()
             if state:
-                if current is None or digest(current) != state["deployed_sha256"]:
+                if current is not None and digest(current) != state["deployed_sha256"]:
                     raise ClientError("指令已被手改，未覆盖")
                 original = base64.b64decode(state["original_b64"]) if state["original_b64"] is not None else None
             else:
@@ -286,7 +290,7 @@ class ClientService:
         with self._lock():
             state = self._state()
             current, old_state_bytes = self._bytes(self.file), self._bytes(self.state_path)
-            if current is None or digest(current) != state["deployed_sha256"]:
+            if current is not None and digest(current) != state["deployed_sha256"]:
                 raise ClientError("指令已被手改，未覆盖；请保留备份")
             original = base64.b64decode(state["original_b64"]) if state["original_b64"] is not None else None
             self._commit(current, old_state_bytes, original, None)

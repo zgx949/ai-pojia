@@ -248,6 +248,43 @@ class ClientsTest(unittest.TestCase):
         self.assertEqual(len(json.loads(result.stdout)["templates"]), 9)
         self.assertFalse(home.exists())
 
+    def test_deleted_deployed_instruction_can_be_reapplied_or_restored(self):
+        original = b"# My own instructions\n"
+        for client in ("claude-code", "gemini-cli", "opencode"):
+            with self.subTest(client=client):
+                root = self.root / ("deleted-" + client)
+                service = self.service(client)
+                service.directory = root
+                service.state_path = root / (".ai-pojia-" + client + ".json")
+                service.file = root / clients.CLIENTS[client]["filename"]
+                root.mkdir()
+                service.file.write_bytes(original)
+                service.enable("general")
+                service.file.unlink()
+                report = service.status()
+                self.assertEqual(report["state"], "off")
+                self.assertEqual(report["prompt"]["status"], "missing")
+                self.assertTrue(report["prompt"]["warnings"])
+                restored = service.disable()
+                self.assertEqual(restored["state"], "off")
+                self.assertEqual(service.file.read_bytes(), original)
+                self.assertFalse(service.state_path.exists())
+                # Re-enable, delete again, then recover by re-applying.
+                service.enable("general")
+                service.file.unlink()
+                self.assertEqual(service.enable("general")["state"], "on")
+                self.assertIn(clients.BEGIN, service.file.read_bytes())
+
+    def test_manually_edited_instruction_still_blocks_overwrite(self):
+        service = self.service("claude-code")
+        service.enable("general")
+        service.file.write_bytes(b"# Hand-edited\n")
+        self.assertEqual(service.status()["state"], "conflict")
+        with self.assertRaises(clients.ClientError):
+            service.enable("general")
+        with self.assertRaises(clients.ClientError):
+            service.disable()
+
 
 if __name__ == "__main__":
     unittest.main()
