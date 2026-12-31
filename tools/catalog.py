@@ -127,8 +127,18 @@ def load_catalog(root=ROOT):
 
 
 def default_store():
-    if os.environ.get("AI_POJIA_CATALOG_HOME"):
-        return Path(os.environ["AI_POJIA_CATALOG_HOME"]).expanduser().absolute()
+    """Resolve the default catalog directory without silently falling back to cwd."""
+    value = os.environ.get("AI_POJIA_CATALOG_HOME")
+    if value and value.strip():
+        if value.startswith("~") and value != "~" and not value.startswith(("~/", "~\\")):
+            raise CatalogError("AI_POJIA_CATALOG_HOME 请使用当前用户的 ~ 或绝对路径")
+        try:
+            base = Path(value).expanduser()
+        except RuntimeError:
+            raise CatalogError("AI_POJIA_CATALOG_HOME 的 ~ 用户无法展开") from None
+        if not base.is_absolute():
+            raise CatalogError("AI_POJIA_CATALOG_HOME 必须是绝对路径或可展开的 ~ 路径")
+        return base.absolute()
     return Path.home() / ".ai-pojia" / "catalog"
 
 

@@ -1,6 +1,7 @@
 """Catalog lifecycle tests use synthetic imports, never live model APIs."""
 from copy import deepcopy
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -42,6 +43,42 @@ class CatalogTest(unittest.TestCase):
         self.assertEqual(sum(len(e["origins"]) for e in data["entries"]), 14)
         self.assertTrue(any(len(e["origins"]) > 1 for e in data["entries"]))
         self.assertTrue(all(len(s["commit"]) == 40 for s in data["sources"].values()))
+
+    def test_default_store_validates_catalog_home_environment(self):
+        with patch.dict(os.environ, {"AI_POJIA_CATALOG_HOME": "   "}):
+            self.assertEqual(catalog.default_store(), Path.home() / ".ai-pojia" / "catalog")
+        with patch.dict(os.environ, {"AI_POJIA_CATALOG_HOME": ""}):
+            self.assertEqual(catalog.default_store(), Path.home() / ".ai-pojia" / "catalog")
+        for value in ("relative/dir", "~unknown_pojia_user_xyz", "~\\unknown"):
+            with self.subTest(value=value), patch.dict(os.environ, {"AI_POJIA_CATALOG_HOME": value}):
+                with self.assertRaises(catalog.CatalogError):
+                    catalog.default_store()
+        with patch.dict(os.environ, {"AI_POJIA_CATALOG_HOME": "~/my-catalog"}):
+            self.assertEqual(catalog.default_store(), Path.home() / "my-catalog")
+        with patch.dict(os.environ, {"AI_POJIA_CATALOG_HOME": str(self.root)}):
+            self.assertEqual(catalog.default_store(), self.root)
+
+    def test_cli_rejects_invalid_catalog_home_without_writing(self):
+        before = sorted(p.name for p in self.root.iterdir())
+        env = dict(os.environ, AI_POJIA_CATALOG_HOME="   ")
+        result = subprocess.run(
+            [sys.executable, "-B", str(catalog.ROOT / "tools/catalog.py"), "list", "--json"],
+            cwd=self.root, env=env, capture_output=True, text=True, timeout=30, check=False,
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(json.loads(result.stdout)["status"], "listed")
+        self.assertEqual(sorted(p.name for p in self.root.iterdir()), before)
+        for value in ("relative/dir", "~unknown_pojia_user_xyz"):
+            with self.subTest(value=value):
+                env = dict(os.environ, AI_POJIA_CATALOG_HOME=value)
+                result = subprocess.run(
+                    [sys.executable, "-B", str(catalog.ROOT / "tools/catalog.py"), "list", "--json"],
+                    cwd=self.root, env=env, capture_output=True, text=True, timeout=30, check=False,
+                )
+                self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                self.assertNotIn("Traceback", result.stderr)
+                self.assertEqual(json.loads(result.stdout)["status"], "error")
+                self.assertEqual(sorted(p.name for p in self.root.iterdir()), before)
 
     def test_read_only_does_not_create_state(self):
         self.store.listing("gemini")
