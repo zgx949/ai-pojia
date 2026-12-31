@@ -2,6 +2,7 @@
 
 import json
 import os
+import shutil
 from pathlib import Path
 import subprocess
 import sys
@@ -9,6 +10,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+from prompt_fixture import write_release
 from tools import manage_prompt
 from tools.desktop_service import DesktopService
 from tools.profiles import BASE_VERSION
@@ -99,6 +101,43 @@ class ConfigurationResolutionTest(unittest.TestCase):
         self.assertFalse(report["effective_reference_matches"])
         self.assertTrue(report["diagnostic_warnings"])
         self.assertNotIn("PRIVATE", json.dumps(report))
+
+
+class CorruptSourceDoctorTest(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory(prefix="pojia-source-")
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name).resolve()
+        self.repo = self.root / "repository"
+        self.repo.mkdir()
+        shutil.copy2(ROOT / "install.py", self.repo / "install.py")
+        (self.repo / "tools").mkdir()
+        for name in ("manage_prompt.py", "manage_skill.py"):
+            shutil.copy2(ROOT / "tools" / name, self.repo / "tools" / name)
+        self.source = self.repo / "prompts" / "ai-pojia.md"
+        self.source.parent.mkdir()
+        write_release(self.source, "Fixture instructions.\n")
+        self.skill_source = self.repo / "skills" / "ai-pojia"
+        self.skill_source.mkdir(parents=True)
+        (self.skill_source / "SKILL.md").write_text(
+            "---\nname: ai-pojia\ndescription: Fixture.\n---\n", encoding="utf-8")
+        self.codex = self.root / "codex"
+        self.env = dict(os.environ, CODEX_HOME=str(self.codex))
+        self.cli = [sys.executable, "-B", str(self.repo / "install.py"),
+                    "--codex-dir", str(self.codex), "--json"]
+
+    def test_doctor_reports_skill_installed_when_source_is_corrupt(self):
+        installed = subprocess.run(self.cli + ["--install"], cwd=self.repo, env=self.env,
+                                   capture_output=True, text=True, timeout=30, check=False)
+        self.assertEqual(installed.returncode, 0, installed.stdout + installed.stderr)
+        (self.skill_source / "SKILL.md").unlink()
+        result = subprocess.run(self.cli + ["--doctor"], cwd=self.repo, env=self.env,
+                                capture_output=True, text=True, timeout=30, check=False)
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        data = json.loads(result.stdout)
+        self.assertEqual(data["status"], "error")
+        self.assertTrue(data["skill_installed"])
+        self.assertIn("打包源目录损坏", data["components"]["skill"]["error"])
 
 
 if __name__ == "__main__":

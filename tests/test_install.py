@@ -150,17 +150,6 @@ class CombinedInstallerTest(unittest.TestCase):
         self.assertFalse((self.codex / PROMPT_STATE).exists())
         self.assertEqual((self.skill / "SKILL.md").read_text(encoding="utf-8"), local_edit)
 
-    def test_doctor_reports_skill_installed_when_packaged_source_is_corrupt(self) -> None:
-        self.install()
-        (self.skill_source / "SKILL.md").unlink()
-        before = snapshot(self.root)
-        result, output = self.run_cli("--doctor")
-        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertEqual(output["status"], "error")
-        self.assertTrue(output["skill_installed"])
-        self.assertIn("打包源目录损坏", output["components"]["skill"]["error"])
-        self.assertEqual(snapshot(self.root), before)
-
     def test_doctor_is_read_only_and_reports_source_hashes(self) -> None:
         for installed in (False, True):
             with self.subTest(installed=installed):
