@@ -344,6 +344,27 @@ class ManageSkillCLITest(unittest.TestCase):
         self.assertIn("Update available", result.stdout)
         self.assertEqual(snapshot(self.root), before)
 
+    def test_blank_or_relative_skills_dir_is_rejected_without_writing(self) -> None:
+        before = snapshot(self.root)
+        cases = (
+            ("relative/dir", []),
+            ("~unknown_pojia_user_xyz", []),
+            (str(self.skills_dir), ["--skills-dir", "   "]),
+            (str(self.skills_dir), ["--skills-dir", "relative/dir"]),
+            (str(self.skills_dir), ["--skills-dir", "~unknown_pojia_user_xyz"]),
+        )
+        for env_home, extra in cases:
+            with self.subTest(env_home=env_home, extra=extra):
+                result = subprocess.run(
+                    [sys.executable, str(self.script), "install", "--dry-run", "--json", *extra],
+                    cwd=self.root, env=dict(os.environ, CODEX_HOME=env_home),
+                    capture_output=True, text=True, timeout=20, check=False,
+                )
+                self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertNotIn("Traceback", result.stderr)
+                self.assertEqual(json.loads(result.stdout)["status"], "error")
+                self.assertEqual(snapshot(self.root), before)
+
 
 if __name__ == "__main__":
     unittest.main()

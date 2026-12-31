@@ -256,6 +256,30 @@ class CombinedInstallerTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertNotIn("可用更新", result.stdout)
 
+    def test_blank_or_relative_directory_settings_are_rejected_without_writing(self) -> None:
+        before = snapshot(self.root)
+        cases = (
+            ("   ", []),
+            ("relative/dir", []),
+            ("~unknown_pojia_user_xyz", []),
+            (str(self.codex), ["--codex-dir", "   "]),
+            (str(self.codex), ["--codex-dir", "relative/dir"]),
+            (str(self.codex), ["--codex-dir", "~unknown_pojia_user_xyz"]),
+            (str(self.codex), ["--skills-dir", "   "]),
+            (str(self.codex), ["--skills-dir", "relative/dir"]),
+        )
+        for env_home, extra in cases:
+            with self.subTest(env_home=env_home, extra=extra):
+                result = subprocess.run(
+                    [sys.executable, str(self.script), "--install", "--dry-run", "--json", *extra],
+                    cwd=self.root, env=dict(os.environ, CODEX_HOME=env_home),
+                    capture_output=True, text=True, timeout=30, check=False,
+                )
+                self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertNotIn("Traceback", result.stderr)
+                self.assertEqual(json.loads(result.stdout)["status"], "error")
+                self.assertEqual(snapshot(self.root), before)
+
 
 if __name__ == "__main__":
     unittest.main()

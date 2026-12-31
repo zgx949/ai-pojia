@@ -66,8 +66,8 @@ def atomic_write_text(path: Path, text: str, *, follow_symlink: bool = False) ->
 
 def default_skills_dir() -> Path:
     codex_dir = os.environ.get("CODEX_HOME")
-    if codex_dir:
-        return Path(codex_dir).expanduser() / "skills"
+    if codex_dir and codex_dir.strip():
+        return directory_argument(codex_dir, "CODEX_HOME ") / "skills"
     legacy = Path.home() / ".codex" / "skills"
     if os.path.lexists(legacy / SKILL_NAME):
         return legacy
@@ -287,6 +287,22 @@ def doctor(skills_dir: Path) -> Dict[str, Any]:
     return result
 
 
+def directory_argument(value: object, label: str = "Skill 目录") -> Path:
+    """Return an absolute, resolvable directory instead of silently using cwd."""
+    text = str(value)
+    if not text.strip():
+        raise ValueError(f"{label}不能为空，请检查目录设置")
+    if text.startswith("~") and text != "~" and not text.startswith(("~/", "~\\")):
+        raise ValueError(f"{label}请使用当前用户的 ~ 或绝对路径")
+    try:
+        path = Path(text).expanduser()
+    except RuntimeError:
+        raise ValueError(f"{label}的 ~ 用户无法展开，请检查目录设置") from None
+    if not path.is_absolute():
+        raise ValueError(f"{label}必须是绝对路径或可展开的 ~ 路径")
+    return path.absolute()
+
+
 def parser() -> argparse.ArgumentParser:
     cli = argparse.ArgumentParser(description="安装、检查或卸载 ai-pojia Skill；不修改模型配置。")
     cli.add_argument("--skills-dir", help="Skill 目录（默认 CODEX_HOME/skills 或 ~/.agents/skills，兼容旧安装）")
@@ -305,8 +321,9 @@ def parser() -> argparse.ArgumentParser:
 
 def main(argv: Optional[list] = None) -> int:
     arguments = parser().parse_args(argv)
-    skills_dir = (Path(arguments.skills_dir).expanduser() if arguments.skills_dir else default_skills_dir()).absolute()
+    skills_dir = Path(arguments.skills_dir) if arguments.skills_dir else Path.home() / ".agents" / "skills"
     try:
+        skills_dir = directory_argument(arguments.skills_dir) if arguments.skills_dir else directory_argument(default_skills_dir())
         if arguments.command == "install":
             result = install(skills_dir, arguments.dry_run)
         elif arguments.command == "uninstall":

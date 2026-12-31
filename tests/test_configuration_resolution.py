@@ -101,5 +101,35 @@ class ConfigurationResolutionTest(unittest.TestCase):
         self.assertNotIn("PRIVATE", json.dumps(report))
 
 
+class DirectoryValidationTest(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory(prefix="pojia-directory-")
+        self.addCleanup(temporary.cleanup)
+        self.cwd = Path(temporary.name).resolve()
+        self.prompt_cli = ROOT / "tools" / "manage_prompt.py"
+
+    def test_prompt_cli_rejects_blank_or_relative_directory_settings(self):
+        cases = (
+            ("   ", []),
+            ("relative/dir", []),
+            ("~unknown_pojia_user_xyz", []),
+            (str(self.cwd / "codex"), ["--codex-dir", "   "]),
+            (str(self.cwd / "codex"), ["--codex-dir", "relative/dir"]),
+            (str(self.cwd / "codex"), ["--codex-dir", "~unknown_pojia_user_xyz"]),
+        )
+        for env_home, extra in cases:
+            with self.subTest(env_home=env_home, extra=extra):
+                before = sorted(p.name for p in self.cwd.iterdir())
+                result = subprocess.run(
+                    [sys.executable, "-B", str(self.prompt_cli), "install", "--dry-run", "--json", *extra],
+                    cwd=self.cwd, env=dict(os.environ, CODEX_HOME=env_home),
+                    capture_output=True, text=True, timeout=30, check=False,
+                )
+                self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertNotIn("Traceback", result.stderr)
+                self.assertEqual(json.loads(result.stdout)["status"], "error")
+                self.assertEqual(sorted(p.name for p in self.cwd.iterdir()), before)
+
+
 if __name__ == "__main__":
     unittest.main()

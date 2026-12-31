@@ -167,6 +167,22 @@ def execute(action: str, codex_dir: Path, dry_run: bool = False,
     return output, 0
 
 
+def directory_argument(value: object, label: str = "目录") -> Path:
+    """Return an absolute, resolvable directory instead of silently using cwd."""
+    text = str(value)
+    if not text.strip():
+        raise ValueError(f"{label}不能为空，请检查目录设置")
+    if text.startswith("~") and text != "~" and not text.startswith(("~/", "~\\")):
+        raise ValueError(f"{label}请使用当前用户的 ~ 或绝对路径")
+    try:
+        path = Path(text).expanduser()
+    except RuntimeError:
+        raise ValueError(f"{label}的 ~ 用户无法展开，请检查目录设置") from None
+    if not path.is_absolute():
+        raise ValueError(f"{label}必须是绝对路径或可展开的 ~ 路径")
+    return path.absolute()
+
+
 def parser() -> argparse.ArgumentParser:
     cli = argparse.ArgumentParser(description="一键安装 AI破甲提示词与 Skill；默认执行安装。")
     actions = cli.add_mutually_exclusive_group()
@@ -205,14 +221,26 @@ def main(argv: Optional[list[str]] = None) -> int:
         cli.error("--dry-run 只能用于安装或卸载")
     if args.profile is not None and args.action not in ("doctor", "verify"):
         cli.error("--profile 只能用于 --doctor 或 --verify")
-    codex_dir = Path(args.codex_dir).expanduser().absolute() if args.codex_dir else Path.home() / ".codex"
-    skills_dir = None
-    if args.skills_dir:
-        skills_dir = Path(args.skills_dir).expanduser().absolute()
-    elif not args.codex_dir and args.action != "list":
-        sys.dont_write_bytecode = True
-        from tools.manage_skill import default_skills_dir
-        skills_dir = default_skills_dir()
+    try:
+        codex_dir = directory_argument(args.codex_dir, "Codex 目录") if args.codex_dir else Path.home() / ".codex"
+        skills_dir = None
+        if args.skills_dir:
+            skills_dir = directory_argument(args.skills_dir, "Skill 目录")
+        elif not args.codex_dir and args.action != "list":
+            sys.dont_write_bytecode = True
+            from tools.manage_skill import default_skills_dir
+            skills_dir = default_skills_dir()
+    except ValueError as error:
+        output = {
+            "action": args.action, "codex_dir": args.codex_dir or "", "dry_run": args.dry_run,
+            "components": {}, "completed_components": [], "changed_components": [],
+            "model_tested": False, "status": "error", "error": str(error),
+        }
+        if args.json:
+            print(json.dumps(output, sort_keys=True))
+        else:
+            print(output["error"])
+        return 1
     output, code = execute(args.action, codex_dir, args.dry_run, args.version, skills_dir, args.profile)
     if args.json:
         print(json.dumps(output, sort_keys=True))
