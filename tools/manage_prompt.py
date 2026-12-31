@@ -541,6 +541,22 @@ def doctor(root: Path, profile: Optional[str] = None) -> Dict[str, Any]:
     return status
 
 
+def directory_argument(value: object) -> Path:
+    """Return an absolute, resolvable directory instead of silently using cwd."""
+    text = str(value)
+    if not text.strip():
+        raise ValueError("Codex 目录不能为空，请检查目录设置")
+    if text.startswith("~") and text != "~" and not text.startswith(("~/", "~\\")):
+        raise ValueError("Codex 目录请使用当前用户的 ~ 或绝对路径")
+    try:
+        path = Path(text).expanduser()
+    except RuntimeError:
+        raise ValueError("Codex 目录的 ~ 用户无法展开，请检查目录设置") from None
+    if not path.is_absolute():
+        raise ValueError("Codex 目录必须是绝对路径或可展开的 ~ 路径")
+    return path.absolute()
+
+
 def parser() -> argparse.ArgumentParser:
     cli = argparse.ArgumentParser(description="安装、检查或恢复 ai-pojia 自定义提示词配置")
     default = os.environ.get("CODEX_HOME") or str(Path.home() / ".codex")
@@ -562,8 +578,10 @@ def parser() -> argparse.ArgumentParser:
 
 def main(argv: Optional[list] = None) -> int:
     args = parser().parse_args(argv)
-    root = Path(args.codex_dir).expanduser().absolute()
+    root = Path(args.codex_dir)
     try:
+        if args.command != "list":
+            root = directory_argument(args.codex_dir)
         if args.command == "list":
             manifest, _ = load_profiles()
             output = dict(manifest, status="listed")

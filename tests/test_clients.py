@@ -1,5 +1,6 @@
 """Native client adapters and the restored GPT set, using isolated fixture homes."""
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -247,6 +248,14 @@ class ClientsTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(len(json.loads(result.stdout)["templates"]), 9)
         self.assertFalse(home.exists())
+
+    def test_blank_or_relative_codex_home_is_rejected_without_using_cwd(self):
+        with patch.dict(os.environ, {"CODEX_HOME": "   "}):
+            self.assertEqual(clients.default_directory("codex"), Path.home() / ".codex")
+        for value in ("relative/dir", "~unknown_pojia_user_xyz"):
+            with self.subTest(value=value), patch.dict(os.environ, {"CODEX_HOME": value}):
+                with self.assertRaises(clients.ClientError):
+                    clients.default_directory("codex")
 
 
 if __name__ == "__main__":

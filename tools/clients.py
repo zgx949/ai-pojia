@@ -51,9 +51,28 @@ def digest(data):
     return sha256(data).hexdigest()
 
 
+def directory_argument(value: object, label: str = "目录") -> Path:
+    """Return an absolute, resolvable directory instead of silently using cwd."""
+    text = str(value)
+    if not text.strip():
+        raise ClientError(f"{label}不能为空，请检查目录设置")
+    if text.startswith("~") and text != "~" and not text.startswith(("~/", "~\\")):
+        raise ClientError(f"{label}请使用当前用户的 ~ 或绝对路径")
+    try:
+        path = Path(text).expanduser()
+    except RuntimeError:
+        raise ClientError(f"{label}的 ~ 用户无法展开，请检查目录设置") from None
+    if not path.is_absolute():
+        raise ClientError(f"{label}必须是绝对路径或可展开的 ~ 路径")
+    return path.absolute()
+
+
 def default_directory(client):
     if client == "codex":
-        return Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex").expanduser().absolute()
+        configured = os.environ.get("CODEX_HOME", "").strip()
+        if configured:
+            return directory_argument(configured, "CODEX_HOME ")
+        return Path.home() / ".codex"
     if client == "claude-code":
         configured = os.environ.get("CLAUDE_CONFIG_DIR", "").strip()
         if configured:
