@@ -18,6 +18,14 @@ else:
 
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def output_directory(value: str) -> Path:
+    if not value.strip():
+        raise argparse.ArgumentTypeError("output directory must not be empty / 输出目录不能为空")
+    return Path(value)
+
+
 FILES = (
     'prompts/user-pack/personality-pojia.skill',
     'tools/user_pack.py',
@@ -170,7 +178,7 @@ def build(output_dir: Path) -> dict[str, object]:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--output-dir", type=Path, default=ROOT / "dist")
+    parser.add_argument("--output-dir", type=output_directory, default=ROOT / "dist")
     args = parser.parse_args()
     try:
         print(json.dumps(build(args.output_dir), ensure_ascii=False, indent=2))
