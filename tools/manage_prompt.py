@@ -27,9 +27,10 @@ import uuid
 
 if __name__ == "__main__":
     sys.dont_write_bytecode = True  # Read-only operations must not create __pycache__.
-    from profiles import BASE_VERSION, DIGEST, PROMPTS, VERSION, is_link, load_profiles
-else:
+if __package__:
     from .profiles import BASE_VERSION, DIGEST, PROMPTS, VERSION, is_link, load_profiles
+else:
+    from profiles import BASE_VERSION, DIGEST, PROMPTS, VERSION, is_link, load_profiles
 
 try:
     import tomllib

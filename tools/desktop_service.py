@@ -7,8 +7,12 @@ import os
 from pathlib import Path
 from typing import Callable, Optional
 
-from . import manage_prompt, manage_skill
-from .profiles import BASE_VERSION
+if __package__:
+    from . import manage_prompt, manage_skill
+    from .profiles import BASE_VERSION
+else:
+    import manage_prompt, manage_skill
+    from profiles import BASE_VERSION
 
 
 class DesktopError(Exception):

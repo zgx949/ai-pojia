@@ -218,6 +218,16 @@ class ClientsTest(unittest.TestCase):
             service.enable("general")
         self.assertEqual(external.read_bytes(), b"Untouched")
 
+    def test_clients_script_runs_directly_without_package_context(self):
+        script = clients.ROOT / "tools" / "clients.py"
+        result = subprocess.run(
+            [sys.executable, "-B", str(script), "list", "--client", "codex", "--json"],
+            capture_output=True, text=True, timeout=30, check=False,
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertNotIn("Traceback", result.stderr)
+        self.assertEqual(json.loads(result.stdout)["status"], "listed")
+
     def test_clients_have_independent_settings_and_native_files(self):
         claude, gemini = self.service("claude-code"), self.service("gemini-cli")
         claude.enable("general")
