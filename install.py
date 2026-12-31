@@ -226,6 +226,8 @@ def main(argv: Optional[list[str]] = None) -> int:
                 print(f"{marker} {item['id']:<28} {', '.join(item['target_models'])}")
     else:
         print(output["message"])
+        if output.get("error"):
+            print("错误：{}".format(output["error"]))
         for component, data in output["components"].items():
             print("{}：{}".format(LABELS[component], data.get("error", data.get("message", data["status"]))))
             location = data.get("destination") or data.get("profile")
