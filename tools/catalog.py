@@ -39,7 +39,14 @@ def normalized_digest(data):
 
 def regular(path):
     path = Path(path).absolute()
-    if any(is_link(p) for p in (path, *path.parents)):
+    for candidate in (path, *path.parents):
+        if not is_link(candidate):
+            continue
+        # macOS maps /tmp and /var to /private/tmp and /private/var. Those
+        # OS-provided top-level links are not user-controlled redirections.
+        if (os.name != "nt" and candidate.parent == Path("/")
+                and candidate.resolve().is_relative_to(Path("/private"))):
+            continue
         raise CatalogError("Refusing a linked path")
     return path
 

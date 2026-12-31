@@ -2,6 +2,7 @@
 from copy import deepcopy
 import json
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -226,6 +227,33 @@ class CatalogTest(unittest.TestCase):
         self.store.save(state)
         with self.assertRaises(catalog.CatalogError):
             self.store.verify()
+
+    def test_system_top_level_symlink_ancestors_are_allowed_but_user_links_rejected(self):
+        tmp = Path("/tmp")
+        if not (tmp.is_symlink() and tmp.resolve().is_relative_to(Path("/private"))):
+            self.skipTest("No macOS-style /private system links on this platform")
+        import uuid
+        base = tmp / ("pojia-catalog-test-" + uuid.uuid4().hex[:8])
+        base.mkdir()
+        try:
+            nested = base / "state.json"
+            self.assertEqual(catalog.regular(nested), nested.absolute())
+            store = catalog.CatalogStore(base)
+            self.assertEqual(store.listing()["status"], "listed")
+            # A user-created symlink inside the system-linked prefix is still refused.
+            user_link = base / "linked-objects"
+            try:
+                user_link.symlink_to(self.root, target_is_directory=True)
+            except (OSError, NotImplementedError) as error:
+                self.skipTest(f"Symlinks are unavailable: {error}")
+            with self.assertRaises(catalog.CatalogError):
+                catalog.regular(user_link / "state.json")
+            var = Path("/var")
+            if var.is_symlink() and var.resolve().is_relative_to(Path("/private")):
+                expected = var / "folders" / "state.json"
+                self.assertEqual(catalog.regular(expected), expected)
+        finally:
+            shutil.rmtree(base, ignore_errors=True)
 
 
 if __name__ == "__main__":
