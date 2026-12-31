@@ -64,6 +64,13 @@ def atomic_write_text(path: Path, text: str, *, follow_symlink: bool = False) ->
             temporary_path.unlink()
 
 
+def default_directory_mode() -> int:
+    """Return the mode a normal mkdir would use under the current umask."""
+    mask = os.umask(0)
+    os.umask(mask)
+    return 0o777 & ~mask
+
+
 def default_skills_dir() -> Path:
     codex_dir = os.environ.get("CODEX_HOME")
     if codex_dir:
@@ -212,6 +219,7 @@ def install(skills_dir: Path, dry_run: bool) -> Dict[str, Any]:
     staging = Path(tempfile.mkdtemp(prefix=".ai-pojia-staging-", dir=skills_dir))
     backup: Optional[Path] = None
     try:
+        mode = stat.S_IMODE(target.stat().st_mode) if exists else default_directory_mode()
         for relative in source_files:
             original = SOURCE / relative
             if original.is_symlink():
@@ -232,6 +240,7 @@ def install(skills_dir: Path, dry_run: bool) -> Dict[str, Any]:
         elif os.path.lexists(target):
             raise InstallError("安装目标已出现，未覆盖 / destination appeared during install")
         try:
+            os.chmod(staging, mode)
             os.replace(staging, target)
         except BaseException:
             if backup is not None and not os.path.lexists(target):
