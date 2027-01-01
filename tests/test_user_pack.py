@@ -1,8 +1,10 @@
 """Structure, byte fidelity and configuration plumbing only; no prompt execution."""
+import hashlib
 import json
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from tools import user_pack
 from tools.clients import ClientService, TemplateLibrary
@@ -66,6 +68,42 @@ class UserPackTest(unittest.TestCase):
             service.disable()
             self.assertEqual(config.read_bytes(), original)
 
+
+    def test_malformed_manifest_raises_controlled_value_error(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder).resolve()
+            directory = root / "prompts/user-pack"
+            directory.mkdir(parents=True)
+            payload = b"---\ntitle: fixture\n---\nfixture body\n"
+            (directory / "fixture.skill").write_bytes(payload)
+            good = {"id": "gpt-user-fixture", "title": "Fixture", "filename": "fixture.skill",
+                    "sha256": hashlib.sha256(payload).hexdigest()}
+            bad_manifests = [
+                b"[]",
+                json.dumps({"schema_version": True, "source": "user-upload", "templates": [good]}).encode(),
+                json.dumps({"schema_version": 1, "source": "user-upload", "templates": []}).encode(),
+                json.dumps({"schema_version": 1, "source": "user-upload"}).encode(),
+                json.dumps({"schema_version": 1, "source": "user-upload", "templates": ["bad"]}).encode(),
+                json.dumps({"schema_version": 1, "source": "user-upload",
+                            "templates": [{k: v for k, v in good.items() if k != "title"}]}).encode(),
+                json.dumps({"schema_version": 1, "source": "user-upload",
+                            "templates": [dict(good, title="   ")]}).encode(),
+                json.dumps({"schema_version": 1, "source": "user-upload",
+                            "templates": [dict(good, title=["not", "text"])]}).encode(),
+                json.dumps({"schema_version": 1, "source": "user-upload",
+                            "templates": [good, dict(good, id="gpt-user-other")]}).encode(),
+            ]
+            for raw in bad_manifests:
+                (directory / "manifest.json").write_bytes(raw)
+                with self.subTest(manifest=raw), patch.object(user_pack, "ROOT", root):
+                    with self.assertRaises(ValueError):
+                        user_pack.load_pack()
+            (directory / "manifest.json").write_text(json.dumps(
+                {"schema_version": 1, "source": "user-upload", "templates": [good]}), encoding="utf-8")
+            with patch.object(user_pack, "ROOT", root):
+                self.assertEqual(user_pack.options(),
+                                 [{"id": "gpt-user-fixture", "title": "Fixture", "kind": "user-pack"}])
+                self.assertEqual(user_pack.content("gpt-user-fixture")[2], payload)
 
 if __name__ == "__main__":
     unittest.main()

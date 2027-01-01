@@ -12,19 +12,29 @@ else:
 def load_pack():
     directory = ROOT / "prompts/user-pack"
     manifest = json.loads(read_file(directory / "manifest.json"))
-    if manifest.get("schema_version") != 1 or manifest.get("source") != "user-upload":
+    if (not isinstance(manifest, dict) or type(manifest.get("schema_version")) is not int
+            or manifest.get("schema_version") != 1 or manifest.get("source") != "user-upload"):
+        raise ValueError("Invalid user pack")
+    templates = manifest.get("templates")
+    if not isinstance(templates, list) or not templates:
         raise ValueError("Invalid user pack")
     seen = set()
+    seen_files = set()
     result = []
-    for item in manifest["templates"]:
-        key, filename = item["id"], item["filename"]
-        if (not re.fullmatch(r"gpt-user-[a-z0-9-]+", key) or key in seen
-                or not re.fullmatch(r"[a-z0-9-]+\.skill", filename)):
+    for item in templates:
+        if not isinstance(item, dict):
+            raise ValueError("Invalid uploaded template record")
+        key, filename, title = item.get("id"), item.get("filename"), item.get("title")
+        if (not isinstance(key, str) or not isinstance(filename, str)
+                or not isinstance(title, str) or not title.strip()
+                or not re.fullmatch(r"gpt-user-[a-z0-9-]+", key) or key in seen
+                or not re.fullmatch(r"[a-z0-9-]+\.skill", filename) or filename in seen_files):
             raise ValueError("Invalid uploaded template identity")
         data = read_file(directory / filename)
-        if sha256(data).hexdigest() != item["sha256"]:
+        if sha256(data).hexdigest() != item.get("sha256"):
             raise ValueError("Uploaded template integrity mismatch")
         seen.add(key)
+        seen_files.add(filename)
         result.append((item, data))
     return manifest, result
 
