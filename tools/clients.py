@@ -137,11 +137,18 @@ class TemplateLibrary:
         key = "custom-" + digest(client.encode() + b"\0" + data)[:24]
         metadata = {"id": key, "client": client, "title": Path(path).stem[:100], "sha256": digest(data),
                     "source": "user-provided local file", "source_filename": Path(path).name}
-        atomic(self.directory / (key + ".md"), data)
+        content_path = self.directory / (key + ".md")
+        created = not content_path.exists()
+        atomic(content_path, data)
         try:
             atomic(self.directory / (key + ".json"), json_bytes(metadata))
         except Exception:
-            # Orphaned content is not listed without committed metadata.
+            # Only remove content created by this attempt; keep prior imports intact.
+            if created:
+                try:
+                    content_path.unlink()
+                except OSError:
+                    pass
             raise
         return metadata
 

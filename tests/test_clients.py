@@ -145,6 +145,30 @@ class ClientsTest(unittest.TestCase):
         with self.assertRaises(clients.ClientError):
             self.library.content("gemini-cli", first["id"])
 
+    def test_failed_metadata_write_leaves_no_orphan_content(self):
+        path = self.root / "template.md"
+        path.write_bytes(b"# Orphan check\n")
+        real_atomic = clients.atomic
+        failed = False
+        def fail_metadata(target, data):
+            nonlocal failed
+            if Path(target).suffix == ".json" and not failed:
+                failed = True
+                raise OSError("fixture metadata failure")
+            return real_atomic(target, data)
+        with patch.object(clients, "atomic", side_effect=fail_metadata), self.assertRaises(OSError):
+            self.library.import_file("claude-code", path)
+        self.assertEqual(list(self.library.directory.glob("custom-*")), [])
+        item = self.library.import_file("claude-code", path)
+        content = self.library.directory / (item["id"] + ".md")
+        metadata = self.library.directory / (item["id"] + ".json")
+        metadata.unlink()
+        failed = False
+        with patch.object(clients, "atomic", side_effect=fail_metadata), self.assertRaises(OSError):
+            self.library.import_file("claude-code", path)
+        self.assertEqual(content.read_bytes(), path.read_bytes())
+        self.assertFalse(metadata.exists())
+
     def test_custom_file_edits_are_detected(self):
         path = self.root / "template.md"
         path.write_bytes(b"# Greeting\n")
