@@ -200,6 +200,19 @@ class UpdatesTest(unittest.TestCase):
         self.assertNotIn("PRIVATE", output.getvalue())
         self.assertEqual(json.loads(output.getvalue())["status"], "unavailable")
 
+    def test_cli_offline_fixture_io_errors_are_invalid_response(self):
+        from contextlib import redirect_stdout
+        from io import StringIO
+        for target in (self.root / "missing.json", self.root):
+            with self.subTest(target=target.name):
+                output = StringIO()
+                with redirect_stdout(output):
+                    code = updates.main(["check", "--release-json", str(target), "--json"])
+                self.assertEqual(code, 1)
+                result = json.loads(output.getvalue())
+                self.assertEqual(result["status"], "unavailable")
+                self.assertEqual(result["error_kind"], "invalid_response")
+
     @unittest.skipUnless(importlib.util.find_spec("PIL"), "Optional desktop dependencies; covered in desktop smoke tests")
     def test_automatic_checks_honor_preference_and_reschedule(self):
         from types import SimpleNamespace
