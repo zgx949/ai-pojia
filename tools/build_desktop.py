@@ -37,7 +37,7 @@ def data_files() -> list[str]:
             source = ROOT / item
             if not source.is_file() or source.resolve() != source or is_link(source):
                 raise ValueError(f"Missing or redirected runtime file: {item}")
-            files.extend(["--add-data", f"{source}:{Path(item).parent}"])
+            files.extend(["--add-data", f"{source}{os.pathsep}{Path(item).parent}"])
     return files
 
 
