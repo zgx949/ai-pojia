@@ -27,6 +27,24 @@ class ClientsTest(unittest.TestCase):
         self.assertEqual(len(options), 13)
         self.assertTrue(all(o["title"].startswith("GPT-") for o in options if o["kind"] != "user-pack"))
 
+    def test_unexpandable_tilde_directory_is_rejected_without_traceback(self):
+        import os
+        bad = "~unknown_pojia_user_xyz/config"
+        with patch.dict(os.environ, {"CLAUDE_CONFIG_DIR": bad}):
+            with self.assertRaises(clients.ClientError):
+                clients.default_directory("claude-code")
+        with self.assertRaises(clients.ClientError):
+            clients.ClientService("claude-code", bad, library=self.library)
+        env = dict(os.environ, CLAUDE_CONFIG_DIR=bad, HOME=str(self.root), USERPROFILE=str(self.root))
+        result = subprocess.run(
+            [sys.executable, "-B", str(clients.ROOT / "install.py"), "clients", "status",
+             "--client", "claude-code", "--json"],
+            cwd=self.root, env=env, capture_output=True, text=True, timeout=30, check=False,
+        )
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertNotIn("Traceback", result.stderr)
+        self.assertEqual(json.loads(result.stdout)["status"], "error")
+
     def test_shared_gpt_entries_match_opencode_and_original_bytes(self):
         options = self.service("codex").templates()
         shared = [item for item in options if item["kind"] == "shared"]

@@ -59,7 +59,12 @@ def default_directory(client):
     if client == "claude-code":
         configured = os.environ.get("CLAUDE_CONFIG_DIR", "").strip()
         if configured:
-            directory = Path(configured).expanduser()
+            if configured.startswith("~") and configured != "~" and not configured.startswith(("~/", "~\\")):
+                raise ClientError("CLAUDE_CONFIG_DIR 请使用当前用户的 ~ 或绝对路径")
+            try:
+                directory = Path(configured).expanduser()
+            except RuntimeError:
+                raise ClientError("CLAUDE_CONFIG_DIR 的 ~ 用户无法展开") from None
             if not directory.is_absolute():
                 raise ClientError("CLAUDE_CONFIG_DIR 必须是绝对路径")
             return directory
@@ -150,8 +155,16 @@ class ClientService:
     def __init__(self, client="codex", directory=None, skills_dir=None, library=None):
         if client not in CLIENTS:
             raise ClientError("未知客户端")
-        if directory is not None and not Path(directory).expanduser().is_absolute():
-            raise ClientError("客户端目录必须是绝对路径")
+        if directory is not None:
+            text = str(directory)
+            if text.startswith("~") and text != "~" and not text.startswith(("~/", "~\\")):
+                raise ClientError("客户端目录请使用当前用户的 ~ 或绝对路径")
+            try:
+                expanded = Path(text).expanduser()
+            except RuntimeError:
+                raise ClientError("客户端目录的 ~ 用户无法展开") from None
+            if not expanded.is_absolute():
+                raise ClientError("客户端目录必须是绝对路径")
         self.client = client
         self.directory = regular(directory or default_directory(client))
         self.library = library or TemplateLibrary()
