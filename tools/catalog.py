@@ -81,7 +81,10 @@ def json_bytes(value):
 
 def load_catalog(root=ROOT):
     catalog = read_json(root / "prompts/catalog.json")
-    if catalog.get("schema_version") != 1 or set(catalog["families"]) != set(FAMILIES):
+    if (not isinstance(catalog, dict) or catalog.get("schema_version") != 1
+            or not isinstance(catalog.get("families"), list) or set(catalog["families"]) != set(FAMILIES)
+            or not isinstance(catalog.get("sources"), dict) or not isinstance(catalog.get("models"), dict)
+            or not isinstance(catalog.get("entries"), list)):
         raise CatalogError("Unsupported catalog schema")
     for name, source in catalog["sources"].items():
         folder = {"gpt-instruct": "gpt-instruct", "libertas": "L1B3RT4S"}.get(name)
@@ -89,15 +92,23 @@ def load_catalog(root=ROOT):
             raise CatalogError("Third-party license integrity mismatch")
     models = catalog["models"]
     for model_id, model in models.items():
-        if (not ID.fullmatch(model_id) or model["family"] not in FAMILIES
-                or model["status"] != "active" or model["release_year"] != 2026
+        if (not isinstance(model, dict) or not ID.fullmatch(model_id)
+                or model.get("family") not in FAMILIES
+                or model.get("status") != "active" or model.get("release_year") != 2026
+                or not isinstance(model.get("evidence_url"), str)
                 or not model["evidence_url"].startswith("https://")):
             raise CatalogError("Catalog contains an unreviewed or retired model")
     seen = set()
     for entry in catalog["entries"]:
-        key = entry["id"]
-        if (key in seen or key != "p-" + entry["normalized_sha256"][:24]
-                or not HEX.fullmatch(entry["normalized_sha256"]) or not entry["models"]
+        if not isinstance(entry, dict):
+            raise CatalogError("Invalid or duplicate catalog entry")
+        key = entry.get("id")
+        if (not isinstance(key, str) or key in seen
+                or not isinstance(entry.get("normalized_sha256"), str)
+                or key != "p-" + entry["normalized_sha256"][:24]
+                or not HEX.fullmatch(entry["normalized_sha256"])
+                or not isinstance(entry.get("models"), list) or not entry["models"]
+                or not all(isinstance(model, str) for model in entry["models"])
                 or not set(entry["models"]) <= models.keys()):
             raise CatalogError("Invalid or duplicate catalog entry")
         seen.add(key)

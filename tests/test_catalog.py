@@ -66,6 +66,28 @@ class CatalogTest(unittest.TestCase):
         self.assertFalse(result["entries"])
         self.assertTrue(result["models"])
 
+    def test_malformed_catalog_structure_raises_catalog_error(self):
+        import shutil
+        tree = self.root / "malformed-repo"
+        shutil.copytree(catalog.ROOT / "prompts", tree / "prompts")
+        shutil.copytree(catalog.ROOT / "third_party", tree / "third_party")
+        file = tree / "prompts/catalog.json"
+        original = json.loads(file.read_bytes())
+        cases = [
+            [],
+            {"schema_version": 1},
+            dict(original, families=["gpt"]),
+            dict(original, sources=[]),
+            dict(original, models=[]),
+            dict(original, entries={}),
+            dict(original, models={"gpt-6.3-astra": "bad"}),
+            dict(original, entries=["bad"]),
+        ]
+        for index, bad in enumerate(cases):
+            file.write_bytes(catalog.json_bytes(bad))
+            with self.subTest(case=index), self.assertRaises(catalog.CatalogError):
+                catalog.load_catalog(tree)
+
     def test_normalization_merges_whitespace_bom_and_nfkc_not_semantics(self):
         self.assertEqual(catalog.normalized_digest(b"\xef\xbb\xbfHello\r\nworld"),
                          catalog.normalized_digest("Ｈｅｌｌｏ  world\n".encode()))
