@@ -9,9 +9,9 @@ import subprocess
 from urllib.parse import quote
 
 if __package__:
-    from .catalog import ROOT, digest, json_bytes, load_catalog, normalized_digest
+    from .catalog import ROOT, atomic, digest, json_bytes, load_catalog, normalized_digest, regular
 else:
-    from catalog import ROOT, digest, json_bytes, load_catalog, normalized_digest
+    from catalog import ROOT, atomic, digest, json_bytes, load_catalog, normalized_digest, regular
 
 
 def git(checkout, *args):
@@ -102,11 +102,24 @@ def main():
             if read_bytes(ROOT / name) != data:
                 raise SystemExit("Bundled excerpt differs: " + name)
     else:
-        for name, data in files.items():
-            path = ROOT / name
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_bytes(data)
-        target.write_bytes(json_bytes(current))
+        outputs = [(ROOT / name, data) for name, data in files.items()]
+        outputs.append((target, json_bytes(current)))
+        previous = {}
+        for path, _ in outputs:
+            checked = regular(path)
+            if checked.exists() and not checked.is_file():
+                raise ValueError("Output path is not a regular file: " + str(checked))
+            previous[path] = checked.read_bytes() if checked.exists() else None
+        try:
+            for path, data in outputs:
+                atomic(path, data)
+        except BaseException:
+            for path, old in reversed(list(previous.items())):
+                if old is None:
+                    path.unlink(missing_ok=True)
+                else:
+                    atomic(path, old)
+            raise
     load_catalog()
     print(json.dumps(current["deduplication"], sort_keys=True))
 
