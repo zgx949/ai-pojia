@@ -40,7 +40,8 @@ def generate(checkouts, root=ROOT):
         if spec.get("release"):
             # Reuse the project's reviewed upstream snapshot and its omissions ledger.
             manifest = json.loads((root / "prompts/manifest.json").read_bytes())
-            record = next((r for r in manifest.get("releases", [])
+            releases = manifest.get("releases", []) if isinstance(manifest, dict) else []
+            record = next((r for r in releases
                            if isinstance(r, dict) and r.get("id") == spec["release"]), None)
             if record is None:
                 raise ValueError("Catalog policy references unknown release: " + str(spec["release"]))
