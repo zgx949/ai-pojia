@@ -102,9 +102,14 @@ class TemplateLibrary:
         if self.directory.exists():
             for path in sorted(self.directory.glob("custom-*.json")):
                 metadata = read_json(path)
-                key = metadata.get("id", "")
-                if not CUSTOM.fullmatch(key) or metadata.get("client") not in CLIENTS:
+                if (not isinstance(metadata, dict) or not isinstance(metadata.get("id"), str)
+                        or not CUSTOM.fullmatch(metadata["id"]) or path.stem != metadata["id"]
+                        or metadata.get("client") not in CLIENTS
+                        or not isinstance(metadata.get("title"), str) or not metadata["title"].strip()
+                        or not isinstance(metadata.get("sha256"), str)
+                        or not re.fullmatch(r"[0-9a-f]{64}", metadata["sha256"])):
                     raise ClientError("导入模板记录损坏")
+                key = metadata["id"]
                 if metadata["client"] == client:
                     data = payload(self.directory / (key + ".md"))
                     if (digest(data) != metadata.get("sha256")
