@@ -75,7 +75,22 @@ def default_directory(client):
 
 class TemplateLibrary:
     def __init__(self, directory=None, catalog=None):
-        self.directory = regular(directory or Path.home() / ".ai-pojia/templates")
+        if directory is None:
+            directory = Path.home() / ".ai-pojia/templates"
+        else:
+            text = str(directory)
+            if not text.strip():
+                raise ClientError("模板库目录不能为空，请检查目录设置")
+            if text.startswith("~") and text != "~" and not text.startswith(("~/", "~\\")):
+                raise ClientError("模板库目录请使用当前用户的 ~ 或绝对路径")
+            try:
+                expanded = Path(text).expanduser()
+            except RuntimeError:
+                raise ClientError("模板库目录的 ~ 用户无法展开，请检查目录设置") from None
+            if not expanded.is_absolute():
+                raise ClientError("模板库目录必须是绝对路径或可展开的 ~ 路径")
+            directory = expanded
+        self.directory = regular(directory)
         self.catalog = catalog or CatalogStore()
 
     def templates(self, client):

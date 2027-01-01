@@ -196,6 +196,27 @@ class ClientsTest(unittest.TestCase):
             service.enable("../../secret")
         self.assertFalse(service.directory.exists())
 
+    def test_library_directory_rejects_blank_relative_and_unexpandable_paths(self):
+        import os
+        for bad in ("", "   ", "relative/library", "~unknown_pojia_user_xyz/library"):
+            with self.subTest(bad=bad), self.assertRaises(clients.ClientError):
+                clients.TemplateLibrary(bad)
+        with patch.dict(os.environ, {"HOME": str(self.root), "USERPROFILE": str(self.root)}):
+            library = clients.TemplateLibrary("~/expanded-library")
+        self.assertEqual(library.directory, self.root / "expanded-library")
+        self.assertFalse(library.directory.exists())
+        with tempfile.TemporaryDirectory() as folder:
+            cwd = Path(folder).resolve()
+            for bad in ("", "relative/library"):
+                result = subprocess.run(
+                    [sys.executable, "-B", str(clients.ROOT / "install.py"), "clients", "list",
+                     "--client", "claude-code", "--library-dir", bad, "--json"],
+                    cwd=cwd, capture_output=True, text=True, timeout=30, check=False)
+                self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                self.assertNotIn("Traceback", result.stderr)
+                self.assertEqual(json.loads(result.stdout)["status"], "error")
+            self.assertEqual(list(cwd.iterdir()), [])
+
     def test_unmanaged_marker_protected(self):
         service = self.service("gemini-cli")
         service.directory.mkdir()
