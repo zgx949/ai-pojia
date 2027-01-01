@@ -116,4 +116,7 @@ def read_bytes(path):
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except (OSError, ValueError, KeyError, TypeError, subprocess.CalledProcessError) as error:
+        raise SystemExit(f"Catalog sync failed: {error}")
