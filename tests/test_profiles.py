@@ -73,6 +73,29 @@ class ProfilesTest(unittest.TestCase):
         self.assertEqual(self.config.read_bytes(), original)
         self.assertFalse(self.profile.exists())
 
+    def test_list_versions_includes_uploaded_templates_and_installs_them(self) -> None:
+        catalog = self.cli("--list-versions")
+        uploaded = {item["id"]: item for item in catalog["user_templates"]}
+        self.assertEqual(set(uploaded), {"gpt-user-seagull-reverse", "gpt-user-seagull-game-hack",
+                                         "gpt-user-seagull-exploit", "gpt-user-personality-pojia"})
+        self.assertEqual(uploaded["gpt-user-personality-pojia"]["title"], "人格婆家")
+        self.assertTrue(all(item["content_kind"] == "user-upload" and item["target_models"] == []
+                            for item in uploaded.values()))
+        self.assertEqual(len(catalog["releases"]), 7)
+        human = subprocess.run(
+            [sys.executable, str(ROOT / "install.py"), "--codex-dir", str(self.home), "--list-versions"],
+            capture_output=True, text=True, encoding="utf-8", timeout=30, check=False,
+        )
+        self.assertEqual(human.returncode, 0, human.stdout + human.stderr)
+        self.assertIn("gpt-user-personality-pojia", human.stdout)
+        self.assertFalse(self.home.exists())
+        applied = self.cli("--apply", "--version", "gpt-user-personality-pojia")
+        self.assertEqual(applied["components"]["prompt"]["version"], "gpt-user-personality-pojia")
+        self.assertEqual(applied["components"]["prompt"]["content_kind"], "user-upload")
+        self.assertTrue(self.cli("--verify")["ok"])
+        self.cli("--uninstall")
+        self.assertFalse(self.profile.exists())
+
     def test_version_one_state_updates_in_place_and_keeps_baseline(self) -> None:
         self.home.mkdir()
         original = b"model_instructions_file = 'legacy.md'\nmodel = 'custom'\n"
