@@ -65,8 +65,11 @@ def freeze(work: Path) -> Path:
 def smoke_test(program: Path, work: Path) -> None:
     print("Checking packaged switch, version selection and restoration in a temporary home", flush=True)
     report = work / "smoke-report.txt"
-    result = subprocess.run([str(program), "--smoke-test"], cwd=work, timeout=90, check=False,
-                            env=dict(os.environ, AI_POJIA_SMOKE_REPORT=str(report)))
+    try:
+        result = subprocess.run([str(program), "--smoke-test"], cwd=work, timeout=90, check=False,
+                                env=dict(os.environ, AI_POJIA_SMOKE_REPORT=str(report)))
+    except subprocess.TimeoutExpired:
+        raise RuntimeError("Packaged smoke test timed out after 90 seconds") from None
     if result.returncode:
         details = report.read_text(encoding="utf-8") if report.exists() else "No Python smoke-test report was produced"
         raise RuntimeError(f"Packaged smoke test exited {result.returncode}: {details}")

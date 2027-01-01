@@ -58,6 +58,31 @@ class ReleaseTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 package_release.release_files(self.root)
 
+    def test_build_desktop_smoke_timeout_is_controlled_error(self) -> None:
+        import importlib.util
+        import types
+        root = Path(__file__).resolve().parents[1]
+        art = types.ModuleType("desktop_art")
+        art.app_icon = lambda size: None
+        release = types.ModuleType("package_release")
+        release.FILES = ()
+        profiles = types.ModuleType("profiles")
+        profiles.ROOT = root
+        profiles.is_link = lambda path: False
+        profiles.load_profiles = lambda: ({}, {})
+        stubs = {"desktop_art": art, "package_release": release, "profiles": profiles}
+        with patch.dict(sys.modules, stubs):
+            spec = importlib.util.spec_from_file_location(
+                "build_desktop_timeout_test", root / "tools" / "build_desktop.py"
+            )
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            timeout = subprocess.TimeoutExpired(["ai-pojia", "--smoke-test"], 90)
+            with patch.object(module.subprocess, "run", side_effect=timeout):
+                with self.assertRaises(RuntimeError) as failure:
+                    module.smoke_test(root / "program", root)
+        self.assertIn("timed out", str(failure.exception))
+
     def test_allowlist_rejects_symlinked_parent(self) -> None:
         external = self.root / "elsewhere"
         external.mkdir()
