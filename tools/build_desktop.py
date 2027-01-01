@@ -72,12 +72,27 @@ def smoke_test(program: Path, work: Path) -> None:
         raise RuntimeError(f"Packaged smoke test exited {result.returncode}: {details}")
 
 
+def publish(artifact: Path, output: Path) -> Path:
+    """Copy a built artifact and checksum into dist without following links."""
+    if is_link(output) or (output.exists() and not output.is_dir()):
+        raise ValueError(f"Unsafe build output directory: {output.name}")
+    output.mkdir(parents=True, exist_ok=True)
+    destination = output / artifact.name
+    checksum = destination.with_name(destination.name + ".sha256")
+    for target in (destination, checksum):
+        if is_link(target) or (target.exists() and not target.is_file()):
+            raise ValueError(f"Unsafe build output target: {target.name}")
+    shutil.copy2(artifact, destination)
+    digest = hashlib.sha256(destination.read_bytes()).hexdigest()
+    checksum.write_bytes(f"{digest}  {destination.name}\n".encode("ascii"))
+    return destination
+
+
 def build() -> Path:
     load_profiles()
     version = json.loads((ROOT / "plugin.json").read_bytes())["version"]
     name = f"ai-pojia-v{version}-{target()}"
     output = ROOT / "dist"
-    output.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="pojia-") as folder:
         work = Path(folder).resolve()
         program = freeze(work)
@@ -99,12 +114,8 @@ def build() -> Path:
             artifact = work / (name + ".exe")
             program.rename(artifact)
             smoke_test(artifact, work)
-        destination = output / artifact.name
-        shutil.copy2(artifact, destination)
+        destination = publish(artifact, output)
     print(destination.name, destination.stat().st_size, "bytes", hashlib.sha256(destination.read_bytes()).hexdigest())
-    destination.with_name(destination.name + ".sha256").write_bytes(
-        f"{hashlib.sha256(destination.read_bytes()).hexdigest()}  {destination.name}\n".encode("ascii")
-    )
     return destination
 
 
