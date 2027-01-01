@@ -25,6 +25,55 @@ class ReleaseTest(unittest.TestCase):
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name)
 
+    def test_build_desktop_publish_refuses_symlinked_outputs(self) -> None:
+        import importlib.util
+        import types
+        root = Path(__file__).resolve().parents[1]
+        art = types.ModuleType("desktop_art")
+        art.app_icon = lambda size: None
+        release = types.ModuleType("package_release")
+        release.FILES = ()
+        profiles = types.ModuleType("profiles")
+        profiles.ROOT = root
+        profiles.is_link = lambda path: path.is_symlink()
+        profiles.load_profiles = lambda: ({}, {})
+        stubs = {"desktop_art": art, "package_release": release, "profiles": profiles}
+        with patch.dict(sys.modules, stubs):
+            spec = importlib.util.spec_from_file_location(
+                "build_desktop_publish_test", root / "tools" / "build_desktop.py"
+            )
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            artifact = self.root / "ai-pojia-v0.0.0-linux-x64.tar.gz"
+            artifact.write_bytes(b"artifact bytes")
+            output = self.root / "dist"
+            output.mkdir()
+            published = module.publish(artifact, output)
+            self.assertEqual(published.read_bytes(), b"artifact bytes")
+            self.assertTrue((output / (artifact.name + ".sha256")).is_file())
+            external = self.root / "external.txt"
+            external.write_bytes(b"untouched")
+            for name in (artifact.name, artifact.name + ".sha256"):
+                target = output / name
+                try:
+                    if target.exists():
+                        target.unlink()
+                    target.symlink_to(external)
+                except (OSError, NotImplementedError) as error:
+                    self.skipTest(f"Symlinks unavailable: {error}")
+                with self.subTest(name=name), self.assertRaises(ValueError):
+                    module.publish(artifact, output)
+                self.assertEqual(external.read_bytes(), b"untouched")
+                target.unlink()
+            linked_output = self.root / "linked-dist"
+            try:
+                linked_output.symlink_to(output, target_is_directory=True)
+            except (OSError, NotImplementedError) as error:
+                self.skipTest(f"Symlinks unavailable: {error}")
+            with self.assertRaises(ValueError):
+                module.publish(artifact, linked_output)
+            self.assertEqual(external.read_bytes(), b"untouched")
+
     def test_reproducible_zip_and_published_checksum(self) -> None:
         first = package_release.build(self.root / "first")
         second = package_release.build(self.root / "second")
