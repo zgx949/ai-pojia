@@ -25,39 +25,6 @@ class ReleaseTest(unittest.TestCase):
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name)
 
-    def test_reproducible_zip_and_published_checksum(self) -> None:
-        first = package_release.build(self.root / "first")
-        second = package_release.build(self.root / "second")
-        archive = Path(first["archive"])
-        self.assertEqual(archive.read_bytes(), Path(second["archive"]).read_bytes())
-        digest = hashlib.sha256(archive.read_bytes()).hexdigest()
-        self.assertEqual(first["sha256"], digest)
-        self.assertEqual(
-            archive.with_suffix(".zip.sha256").read_text(encoding="utf-8"),
-            f"{digest}  {archive.name}\n",
-        )
-        with zipfile.ZipFile(archive) as bundle:
-            self.assertIsNone(bundle.testzip())
-            names = bundle.namelist()
-            self.assertEqual(names, sorted(f"ai-pojia/{name}" for name in package_release.FILES))
-            self.assertEqual(len(names), len(set(names)))
-            self.assertEqual(first["files"], len(names))
-            metadata = json.loads(bundle.read("ai-pojia/plugin.json"))
-            self.assertEqual(archive.name, f"ai-pojia-v{metadata['version']}.zip")
-            for name in names:
-                self.assertNotIn("\\", name)
-                self.assertFalse(set(name.split("/")) & {"", ".", "..", ".git", ".env", "auth.json", "config.toml"})
-
-    def test_allowlist_excludes_unrelated_files_and_requires_every_entry(self) -> None:
-        public = self.root / "README.md"
-        public.write_bytes(b"Hello")
-        (self.root / "auth.json").write_bytes(b"fixture")
-        with patch.object(package_release, "FILES", ("README.md",)):
-            self.assertEqual(package_release.release_files(self.root), [public])
-            public.unlink()
-            with self.assertRaises(ValueError):
-                package_release.release_files(self.root)
-
     def test_build_desktop_publish_refuses_symlinked_outputs(self) -> None:
         import importlib.util
         import types
@@ -106,6 +73,39 @@ class ReleaseTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 module.publish(artifact, linked_output)
             self.assertEqual(external.read_bytes(), b"untouched")
+
+    def test_reproducible_zip_and_published_checksum(self) -> None:
+        first = package_release.build(self.root / "first")
+        second = package_release.build(self.root / "second")
+        archive = Path(first["archive"])
+        self.assertEqual(archive.read_bytes(), Path(second["archive"]).read_bytes())
+        digest = hashlib.sha256(archive.read_bytes()).hexdigest()
+        self.assertEqual(first["sha256"], digest)
+        self.assertEqual(
+            archive.with_suffix(".zip.sha256").read_text(encoding="utf-8"),
+            f"{digest}  {archive.name}\n",
+        )
+        with zipfile.ZipFile(archive) as bundle:
+            self.assertIsNone(bundle.testzip())
+            names = bundle.namelist()
+            self.assertEqual(names, sorted(f"ai-pojia/{name}" for name in package_release.FILES))
+            self.assertEqual(len(names), len(set(names)))
+            self.assertEqual(first["files"], len(names))
+            metadata = json.loads(bundle.read("ai-pojia/plugin.json"))
+            self.assertEqual(archive.name, f"ai-pojia-v{metadata['version']}.zip")
+            for name in names:
+                self.assertNotIn("\\", name)
+                self.assertFalse(set(name.split("/")) & {"", ".", "..", ".git", ".env", "auth.json", "config.toml"})
+
+    def test_allowlist_excludes_unrelated_files_and_requires_every_entry(self) -> None:
+        public = self.root / "README.md"
+        public.write_bytes(b"Hello")
+        (self.root / "auth.json").write_bytes(b"fixture")
+        with patch.object(package_release, "FILES", ("README.md",)):
+            self.assertEqual(package_release.release_files(self.root), [public])
+            public.unlink()
+            with self.assertRaises(ValueError):
+                package_release.release_files(self.root)
 
     def test_allowlist_rejects_symlinked_parent(self) -> None:
         external = self.root / "elsewhere"
