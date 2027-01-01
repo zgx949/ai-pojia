@@ -577,7 +577,13 @@ def main(argv: Optional[list] = None) -> int:
     try:
         if args.command == "list":
             manifest, _ = load_profiles()
-            output = dict(manifest, status="listed")
+            if __package__:
+                from .user_pack import load_pack
+            else:
+                from user_pack import load_pack
+            user_templates = [{"id": item["id"], "title": item["title"], "content_kind": "user-upload",
+                               "target_models": []} for item, _ in load_pack()[1]]
+            output = dict(manifest, status="listed", user_templates=user_templates)
         elif args.command == "install":
             output = install(root, args.dry_run, args.version)
         elif args.command == "uninstall":
@@ -593,6 +599,8 @@ def main(argv: Optional[list] = None) -> int:
     elif output["status"] == "listed":
         for item in output["releases"]:
             print(item["id"], ", ".join(item["target_models"]))
+        for item in output.get("user_templates", []):
+            print(item["id"], "用户上传模板 / user-upload")
     else:
         sys.stdout.reconfigure(errors="backslashreplace")
         print("{}: {}".format(output["status"], output.get("error", "")))

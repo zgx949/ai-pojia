@@ -224,6 +224,8 @@ def main(argv: Optional[list[str]] = None) -> int:
             for item in output["releases"]:
                 marker = "*" if item["id"] == output["default_version"] else " "
                 print(f"{marker} {item['id']:<28} {', '.join(item['target_models'])}")
+            for item in output.get("user_templates", []):
+                print(f"  {item['id']:<28} {item['title']}（用户上传模板 / user-upload）")
     else:
         print(output["message"])
         for component, data in output["components"].items():
