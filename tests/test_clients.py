@@ -153,6 +153,29 @@ class ClientsTest(unittest.TestCase):
         with self.assertRaises(clients.ClientError):
             self.library.templates("claude-code")
 
+    def test_corrupt_custom_metadata_raises_client_error(self):
+        path = self.root / "template.md"
+        path.write_bytes(b"# Greeting\n")
+        item = self.library.import_file("claude-code", path)
+        metadata_path = self.library.directory / (item["id"] + ".json")
+        original = json.loads(metadata_path.read_bytes())
+        cases = [
+            [],
+            dict(original, title=""),
+            {k: v for k, v in original.items() if k != "title"},
+            dict(original, title=["bad"]),
+            dict(original, client="unknown"),
+            dict(original, sha256="short"),
+        ]
+        for index, metadata in enumerate(cases):
+            metadata_path.write_bytes(json.dumps(metadata).encode())
+            with self.subTest(case=index), self.assertRaises(clients.ClientError):
+                self.library.templates("claude-code")
+        renamed = self.library.directory / ("custom-" + "0" * 24 + ".json")
+        metadata_path.rename(renamed)
+        with self.assertRaises(clients.ClientError):
+            self.library.templates("claude-code")
+
     def test_user_edit_is_not_overwritten_on_switch_or_restore(self):
         service = self.service("gemini-cli")
         service.enable("general")
