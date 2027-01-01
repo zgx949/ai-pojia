@@ -182,6 +182,25 @@ class ProfilesTest(unittest.TestCase):
             sync_upstream.write_manifest(source)
         self.assertEqual(output.read_bytes(), b"previous")
 
+    @unittest.skipIf(os.name == "nt", "POSIX file modes are not reported on Windows")
+    def test_sync_write_preserves_existing_modes_and_honors_umask(self) -> None:
+        import stat
+        prompts = self.root / "sync" / "prompts"
+        (prompts / "upstream").mkdir(parents=True)
+        manifest = prompts / "manifest.json"
+        manifest.write_bytes(b"previous")
+        os.chmod(manifest, 0o640)
+        payloads = {"gpt-5.6-v45": b"snapshot bytes"}
+        with patch.object(sync_upstream, "MANIFEST", manifest), \
+                patch.object(sync_upstream, "validate_manifest", lambda expected: {}):
+            sync_upstream.write_snapshot({}, payloads)
+        self.assertEqual(stat.S_IMODE(manifest.stat().st_mode), 0o640)
+        payload = prompts / "upstream" / "gpt-5.6-v45.md"
+        mask = os.umask(0)
+        os.umask(mask)
+        self.assertEqual(stat.S_IMODE(payload.stat().st_mode), 0o666 & ~mask)
+        self.assertEqual(payload.read_bytes(), b"snapshot bytes")
+
     def test_duplicate_id_and_path_traversal_rejected(self) -> None:
         manifest = json.loads(profiles.MANIFEST.read_bytes())
         manifest["releases"].append(manifest["releases"][0])

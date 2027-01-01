@@ -122,24 +122,37 @@ def generate(checkout: Path) -> dict:
     return snapshot(checkout)[0]
 
 
+def _target_mode(path: Path) -> int:
+    """Keep an existing file's permissions; new files follow the process umask."""
+    if path.exists():
+        return path.stat().st_mode & 0o777
+    mask = os.umask(0)
+    os.umask(mask)
+    return 0o666 & ~mask
+
+
 def write_manifest(expected: dict) -> None:
     validate_manifest(expected)
     if is_link(MANIFEST):
         raise ValueError("refusing to replace symlink")
+    mode = _target_mode(MANIFEST)
     descriptor, temporary = tempfile.mkstemp(dir=MANIFEST.parent)
     try:
         with os.fdopen(descriptor, "wb") as stream:
             stream.write((json.dumps(expected, indent=2) + "\n").encode())
+        os.chmod(temporary, mode)
         os.replace(temporary, MANIFEST)
     finally:
         Path(temporary).unlink(missing_ok=True)
 
 
 def _write_payload(path: Path, data: bytes) -> None:
+    mode = _target_mode(path)
     descriptor, temporary = tempfile.mkstemp(dir=path.parent)
     try:
         with os.fdopen(descriptor, "wb") as stream:
             stream.write(data)
+        os.chmod(temporary, mode)
         os.replace(temporary, path)
     finally:
         Path(temporary).unlink(missing_ok=True)
