@@ -178,9 +178,14 @@ def main(argv=None):
         fetcher = None
         if args.release_json:
             def fetcher():
-                if args.release_json.stat().st_size > MAX_BYTES:
-                    raise UpdateError("response_too_large")
-                return json.loads(args.release_json.read_bytes())
+                try:
+                    if args.release_json.stat().st_size > MAX_BYTES:
+                        raise UpdateError("response_too_large")
+                    return json.loads(args.release_json.read_bytes())
+                except OSError:
+                    # A missing, unreadable or non-file local fixture is invalid
+                    # input, not a network failure; never report it as one.
+                    raise UpdateError("invalid_response") from None
         result = check_latest(current, fetcher)
     print(json.dumps(result, ensure_ascii=args.json, indent=2))
     return 1 if result["status"] in ("unavailable", "no_release") else 0
