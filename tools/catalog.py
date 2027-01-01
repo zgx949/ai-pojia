@@ -144,12 +144,26 @@ class CatalogStore:
         if not path.exists():
             return {"schema_version": 1, "imports": {}, "selections": {}, "history": {}}
         state = read_json(path)
-        if (state.get("schema_version") != 1
+        if (not isinstance(state, dict) or type(state.get("schema_version")) is not int
+                or state.get("schema_version") != 1
                 or any(not isinstance(state.get(k), dict) for k in ("imports", "selections", "history"))):
             raise CatalogError("Invalid catalog state; keep the original for recovery")
         for key, item in state["imports"].items():
-            if not ID.fullmatch(key) or not isinstance(item, dict) or not HEX.fullmatch(str(item.get("sha256"))):
+            if (not isinstance(key, str) or not ID.fullmatch(key) or not isinstance(item, dict)
+                    or not isinstance(item.get("sha256"), str) or not HEX.fullmatch(item["sha256"])):
                 raise CatalogError("Invalid imported object reference")
+        def valid_selection(value):
+            return (isinstance(value, dict) and isinstance(value.get("id"), str)
+                    and ID.fullmatch(value["id"]) and isinstance(value.get("model"), str)
+                    and bool(value["model"]) and isinstance(value.get("sha256"), str)
+                    and HEX.fullmatch(value["sha256"]))
+        for family, selected in state["selections"].items():
+            if family not in FAMILIES or not valid_selection(selected):
+                raise CatalogError("Invalid catalog selection reference")
+        for family, entries in state["history"].items():
+            if (family not in FAMILIES or not isinstance(entries, list)
+                    or any(item is not None and not valid_selection(item) for item in entries)):
+                raise CatalogError("Invalid catalog history reference")
         return state
 
     @contextmanager

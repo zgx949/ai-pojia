@@ -219,6 +219,26 @@ class CatalogTest(unittest.TestCase):
         with self.assertRaises(catalog.CatalogError):
             self.store.state()
 
+    def test_malformed_state_file_raises_catalog_error(self):
+        self.home.mkdir()
+        selection = {"id": self.gpt["id"], "model": "gpt-6.3-astra", "sha256": "a" * 64}
+        cases = [
+            [],
+            {"schema_version": True, "imports": {}, "selections": {}, "history": {}},
+            {"schema_version": 1, "imports": [], "selections": {}, "history": {}},
+            {"schema_version": 1, "imports": {"p-x": "bad"}, "selections": {}, "history": {}},
+            {"schema_version": 1, "imports": {}, "selections": {"gpt": "bad"}, "history": {}},
+            {"schema_version": 1, "imports": {}, "selections": {"unknown": selection}, "history": {}},
+            {"schema_version": 1, "imports": {}, "selections": {"gpt": dict(selection, sha256="short")}, "history": {}},
+            {"schema_version": 1, "imports": {}, "selections": {}, "history": {"gpt": "bad"}},
+            {"schema_version": 1, "imports": {}, "selections": {}, "history": {"gpt": [{"id": self.gpt["id"]}]}},
+        ]
+        path = self.home / "state.json"
+        for index, state in enumerate(cases):
+            path.write_bytes(catalog.json_bytes(state))
+            with self.subTest(case=index), self.assertRaises(catalog.CatalogError):
+                self.store.state()
+
     def test_removed_model_in_selected_state_is_rejected(self):
         self.store.select(self.gpt["id"], "gpt-6.3-astra")
         state = self.store.state()
