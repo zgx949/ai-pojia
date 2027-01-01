@@ -192,7 +192,6 @@ class ProfilesTest(unittest.TestCase):
         os.chmod(manifest, 0o640)
         payloads = {"gpt-5.6-v45": b"snapshot bytes"}
         with patch.object(sync_upstream, "MANIFEST", manifest), \
-                patch.object(sync_upstream, "PROMPTS", prompts), \
                 patch.object(sync_upstream, "validate_manifest", lambda expected: {}):
             sync_upstream.write_snapshot({}, payloads)
         self.assertEqual(stat.S_IMODE(manifest.stat().st_mode), 0o640)
