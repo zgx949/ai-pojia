@@ -2,6 +2,8 @@
 
 from pathlib import Path
 import json
+import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -49,6 +51,19 @@ class UpstreamSnapshotTest(unittest.TestCase):
             self.assertEqual(manifest.read_bytes(), b"previous manifest")
             self.assertEqual(existing.read_bytes(), b"previous text")
             self.assertFalse((directory / "gpt-6-v2-rc1.md").exists())
+
+    def test_sync_catalog_cli_reports_controlled_failure(self):
+        script = Path(__file__).resolve().parents[1] / "tools" / "sync_catalog.py"
+        with tempfile.TemporaryDirectory() as folder:
+            missing = str(Path(folder) / "missing-checkout")
+            result = subprocess.run(
+                [sys.executable, "-B", str(script), "--gpt-instruct", missing,
+                 "--libertas", missing, "--jailbreaks", missing],
+                capture_output=True, text=True, timeout=30, check=False,
+            )
+        self.assertEqual(result.returncode, 1)
+        self.assertNotIn("Traceback", result.stderr)
+        self.assertIn("Catalog sync failed", result.stderr)
 
     def test_provenance_cannot_claim_changed_bytes_are_verbatim(self):
         manifest = json.loads(profiles.MANIFEST.read_bytes())
