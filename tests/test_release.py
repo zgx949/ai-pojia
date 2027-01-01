@@ -70,6 +70,32 @@ class ReleaseTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 package_release.release_files(self.root)
 
+    def test_build_desktop_uses_platform_data_separator(self) -> None:
+        import importlib.util
+        import types
+        root = Path(__file__).resolve().parents[1]
+        art = types.ModuleType("desktop_art")
+        art.app_icon = lambda size: None
+        release = types.ModuleType("package_release")
+        release.FILES = ("plugin.json", "prompts/ai-pojia.md")
+        profiles = types.ModuleType("profiles")
+        profiles.ROOT = root
+        profiles.is_link = lambda path: False
+        profiles.load_profiles = lambda: ({}, {})
+        stubs = {"desktop_art": art, "package_release": release, "profiles": profiles}
+        with patch.dict(sys.modules, stubs):
+            spec = importlib.util.spec_from_file_location(
+                "build_desktop_separator_test", root / "tools" / "build_desktop.py"
+            )
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            with patch.object(module.os, "pathsep", ";"):
+                args = module.data_files()
+        self.assertEqual(args[0], "--add-data")
+        self.assertEqual(args[1], f"{root / 'plugin.json'};.")
+        self.assertEqual(args[2], "--add-data")
+        self.assertEqual(args[3], f"{root / 'prompts' / 'ai-pojia.md'};prompts")
+
     def test_extracted_installer_preserves_user_settings(self) -> None:
         archive = package_release.build(self.root / "dist")
         with zipfile.ZipFile(archive["archive"]) as bundle:
