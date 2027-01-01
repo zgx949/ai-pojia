@@ -57,6 +57,61 @@ class UpstreamSnapshotTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             profiles.validate_manifest(manifest)
 
+    def test_sync_catalog_write_refuses_symlinked_targets(self):
+        from contextlib import redirect_stdout
+        from io import StringIO
+        import sys
+        from tools import sync_catalog
+        with tempfile.TemporaryDirectory(dir=Path(tempfile.gettempdir()).resolve()) as folder:
+            root = Path(folder)
+            prompts = root / "prompts"
+            prompts.mkdir()
+            external = root / "external.json"
+            external.write_bytes(b"original")
+            (prompts / "catalog.json").symlink_to(external)
+            with patch.object(sync_catalog, "ROOT", root), \
+                    patch.object(sync_catalog, "generate", return_value=({}, {"prompts/community/new.md": b"new"})), \
+                    patch.object(sync_catalog, "load_catalog", return_value={}), \
+                    patch.object(sys, "argv", ["sync_catalog.py", "--gpt-instruct", "a", "--libertas", "b", "--jailbreaks", "c"]), \
+                    redirect_stdout(StringIO()):
+                with self.assertRaises(ValueError):
+                    sync_catalog.main()
+            self.assertEqual(external.read_bytes(), b"original")
+            self.assertFalse((prompts / "community" / "new.md").exists())
+
+    def test_sync_catalog_write_rolls_back_on_failure(self):
+        from contextlib import redirect_stdout
+        from io import StringIO
+        import sys
+        from tools import sync_catalog
+        with tempfile.TemporaryDirectory(dir=Path(tempfile.gettempdir()).resolve()) as folder:
+            root = Path(folder)
+            prompts = root / "prompts"
+            (prompts / "community").mkdir(parents=True)
+            catalog_file = prompts / "catalog.json"
+            catalog_file.write_bytes(b"old catalog")
+            bundled = prompts / "community" / "new.md"
+            bundled.write_bytes(b"old bundle")
+            real_atomic = sync_catalog.atomic
+            failed = [False]
+
+            def fail_once(path, data):
+                if Path(path) == catalog_file and not failed[0]:
+                    failed[0] = True
+                    raise OSError("fixture write failure")
+                return real_atomic(path, data)
+
+            with patch.object(sync_catalog, "ROOT", root), \
+                    patch.object(sync_catalog, "generate", return_value=({}, {"prompts/community/new.md": b"new"})), \
+                    patch.object(sync_catalog, "load_catalog", return_value={}), \
+                    patch.object(sync_catalog, "atomic", side_effect=fail_once), \
+                    patch.object(sys, "argv", ["sync_catalog.py", "--gpt-instruct", "a", "--libertas", "b", "--jailbreaks", "c"]), \
+                    redirect_stdout(StringIO()):
+                with self.assertRaises(OSError):
+                    sync_catalog.main()
+            self.assertEqual(bundled.read_bytes(), b"old bundle")
+            self.assertEqual(catalog_file.read_bytes(), b"old catalog")
+
 
 if __name__ == "__main__":
     unittest.main()
